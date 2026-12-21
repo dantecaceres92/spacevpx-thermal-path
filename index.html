@@ -59,11 +59,13 @@ header span{color:var(--mute);font-size:14px}
 .dots{display:flex;gap:6px;flex:1;flex-wrap:wrap}
 .dots button{padding:6px 12px;min-height:36px;font-size:13px}
 .cap{position:absolute;top:12px;left:50%;transform:translateX(-50%);font:600 15px "Space Grotesk",Inter,sans-serif;padding:6px 14px;border-radius:999px;background:rgba(10,10,10,.78);border:1px solid var(--line);white-space:nowrap;pointer-events:none}
+#lost{position:absolute;inset:0;display:grid;place-content:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.85);color:var(--ink)}#lost p{margin:0}
+#loading{padding:20px;text-align:center}
 #stageL:fullscreen,#stageL.max{background:#000;padding:12px;display:flex;flex-direction:column}
 #stageL.max{position:fixed;inset:0;z-index:50}
 #stageL:fullscreen .viewer,#stageL.max .viewer{flex:1;height:auto;min-height:0}
 #stageL:fullscreen .cap,#stageL.max .cap{font-size:20px}
-@media(max-width:700px){.cap{display:none}}
+@media(max-width:700px){.cap,.legend{display:none}.steps{flex-wrap:nowrap}.dots{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.dots button{flex:none}.views button{font-size:12px;padding:5px 10px;min-height:34px}#play{padding:10px 12px}}
 .tag,.legend,.divider{transition:opacity .4s}.sat .tag,.sat .legend,.sat .divider{opacity:0;pointer-events:none}
 </style>
 <section class="wrap stage">
@@ -200,7 +202,7 @@ float h3(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+
 float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
             mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm(vec3 p){float a=0.5,s=0.0;for(int i=0;i<6;i++){s+=a*n3(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
+float fbm(vec3 p){float a=0.5,s=0.0;for(int i=0;i<5;i++){s+=a*n3(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
 mat3 rx(float a){float c=cos(a),s=sin(a);return mat3(1,0,0,0,c,s,0,-s,c);}
 mat3 ry(float a){float c=cos(a),s=sin(a);return mat3(c,0,-s,0,1,0,s,0,c);}
 void main(){
@@ -425,14 +427,24 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const TH = window.TH;
 const viewer = document.getElementById('viewer');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobile = matchMedia('(pointer: coarse)').matches || innerWidth < 800;
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+  renderer = new THREE.WebGLRenderer({antialias: !mobile, powerPreference: 'high-performance'});
 } catch (e) {
-  document.getElementById('loading').textContent = 'WebGL is not available in this browser; the thermal model on the right still works.';
+  document.getElementById('loading').innerHTML = '3D is blocked by the browser right now (usually after a graphics reset). Close this tab, reopen the page, or restart the browser. The thermal model in the panel still works.';
   throw e;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.25 : 2));
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); lost = true;
+  const d = document.createElement('div'); d.id = 'lost';
+  d.innerHTML = '<p>The 3D view was paused by the browser to protect the GPU.</p><button type="button">Reload 3D</button>';
+  d.querySelector('button').onclick = () => location.reload();
+  viewer.append(d);
+});
+let lost = false, onScreen = true;
+new IntersectionObserver(es => { onScreen = es[0].isIntersecting; }).observe(viewer);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 viewer.prepend(renderer.domElement);
@@ -451,6 +463,16 @@ const bgMat = new THREE.ShaderMaterial({
   depthWrite: false, depthTest: false
 });
 bgScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat));
+const bgRT = new THREE.WebGLRenderTarget(2, 2);
+const quadScene = new THREE.Scene();
+const quadMat = new THREE.ShaderMaterial({
+  uniforms: {tMap: {value: bgRT.texture}, uDim: {value: 1}},
+  vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: 'uniform sampler2D tMap; uniform float uDim; varying vec2 vUv; void main(){gl_FragColor=vec4(texture2D(tMap,vUv).rgb*uDim,1.);}',
+  depthWrite: false, depthTest: false
+});
+quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), quadMat));
+let bgDirty = true, bgFrame = 0;
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 3000);
@@ -717,6 +739,7 @@ const ease = u => u < 0.5 ? 4*u*u*u : 1 - (-2*u + 2) ** 3 / 2;
 const v = new THREE.Vector3();
 let last = performance.now();
 function frame(now) {
+  if (lost || document.hidden || !onScreen) { last = now; requestAnimationFrame(frame); return; }
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const tgt = S[TH.step], k = reduce ? 1 : 1 - Math.exp(-dt * 6.4);
   for (const key of ['sat','lid','lift','ex']) cur[key] += (tgt[key] - cur[key]) * k;
@@ -735,12 +758,19 @@ function frame(now) {
   const w = viewer.clientWidth, h = viewer.clientHeight, sx = Math.round(shownSplit * w);
   renderer.setScissorTest(true);
   renderer.setViewport(0, 0, w, h);
-  const pr = renderer.getPixelRatio();
-  bgMat.uniforms.uRes.value.set(w * pr, h * pr);
-  if (!reduce) bgMat.uniforms.uTime.value = now / 1000;
+  const pr = renderer.getPixelRatio(), bw = Math.max(2, Math.round(w * pr * 0.5)), bh = Math.max(2, Math.round(h * pr * 0.5));
+  if (bgRT.width !== bw || bgRT.height !== bh) { bgRT.setSize(bw, bh); bgDirty = true; }
+  if (!reduce && !mobile && ++bgFrame % 8 === 0) bgDirty = true;
+  if (bgDirty) {
+    bgDirty = false;
+    bgMat.uniforms.uRes.value.set(bw, bh);
+    if (!reduce && !mobile) bgMat.uniforms.uTime.value = now / 1000;
+    renderer.setScissorTest(false); renderer.setRenderTarget(bgRT); renderer.render(bgScene, bgCam); renderer.setRenderTarget(null);
+    renderer.setScissorTest(true); renderer.setViewport(0, 0, w, h);
+  }
   const pass = (x0, x1, mat, dim) => {
     renderer.setScissor(x0, 0, x1 - x0, h); renderer.clear();
-    bgMat.uniforms.uDim.value = dim; renderer.render(bgScene, bgCam); renderer.clearDepth();
+    quadMat.uniforms.uDim.value = dim; renderer.render(quadScene, bgCam); renderer.clearDepth();
     meshes.forEach(m => m.material = mat || m.userData.hw); renderer.render(scene, camera);
   };
   if (sx > 0) pass(0, sx, null, 1);
