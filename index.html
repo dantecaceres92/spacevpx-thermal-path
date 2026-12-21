@@ -41,7 +41,7 @@ header span{color:var(--mute);font-size:14px}
 <style>
 .stage{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
 @media(max-width:960px){.stage{grid-template-columns:minmax(0,1fr)}}
-.viewer{position:relative;height:min(68vh,640px);min-height:420px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#050505;touch-action:none}
+.viewer{position:relative;height:min(68vh,640px);min-height:420px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#000;touch-action:none}
 .viewer canvas{display:block;width:100%;height:100%}
 #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px}
 .divider{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);transform:translateX(-1px);cursor:ew-resize}
@@ -58,18 +58,25 @@ header span{color:var(--mute);font-size:14px}
 .steps{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
 .dots{display:flex;gap:6px;flex:1;flex-wrap:wrap}
 .dots button{padding:6px 12px;min-height:36px;font-size:13px}
+.cap{position:absolute;top:12px;left:50%;transform:translateX(-50%);font:600 15px "Space Grotesk",Inter,sans-serif;padding:6px 14px;border-radius:999px;background:rgba(10,10,10,.78);border:1px solid var(--line);white-space:nowrap;pointer-events:none}
+#stageL:fullscreen,#stageL.max{background:#000;padding:12px;display:flex;flex-direction:column}
+#stageL.max{position:fixed;inset:0;z-index:50}
+#stageL:fullscreen .viewer,#stageL.max .viewer{flex:1;height:auto;min-height:0}
+#stageL:fullscreen .cap,#stageL.max .cap{font-size:20px}
+@media(max-width:700px){.cap{display:none}}
 </style>
 <section class="wrap stage">
-<div>
+<div id="stageL">
 <div class="viewer" id="viewer">
 <div id="loading">Loading 3D model…</div>
+<div class="cap" id="cap" aria-hidden="true"></div>
 <div id="labels" aria-hidden="true"></div>
 <span class="tag" style="left:12px">Hardware</span>
 <span class="tag" style="right:12px">Thermal · steady state, hot case</span>
 <div class="divider" id="divider" role="slider" tabindex="0" aria-label="Hardware / thermal divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span aria-hidden="true">⇆</span></div>
 <div class="legend"><div>Temperature, °C</div><i></i><div><span>55</span><span>75</span><span>95+</span></div></div>
 <div class="views" role="group" aria-label="View">
-<button data-view="hw" aria-pressed="false">Hardware</button><button data-view="split" aria-pressed="true">Split</button><button data-view="th" aria-pressed="false">Thermal</button>
+<button data-view="hw" aria-pressed="false">Hardware</button><button data-view="split" aria-pressed="true">Split</button><button data-view="th" aria-pressed="false">Thermal</button><button id="fs" type="button">⤢ Full screen</button>
 </div>
 </div>
 <div class="steps">
@@ -185,6 +192,46 @@ footer .wrap{padding-block:20px;color:var(--mute);font-size:14px;display:flex;ju
 </section>
 <footer><div class="wrap"><span>Dante Cáceres · Aeronautical engineer · 4 years satellite thermal, 3+ years CFD</span><span>Model and 3D built for discussion purposes · generic geometry, not a real product</span></div></footer>
 
+<script type="x-shader/x-fragment" id="earthFrag">
+precision highp float;
+uniform float uTime; uniform vec2 uRes; uniform float uDim;
+float h3(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
+ return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=0.5,s=0.0;for(int i=0;i<6;i++){s+=a*n3(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
+mat3 rx(float a){float c=cos(a),s=sin(a);return mat3(1,0,0,0,c,s,0,-s,c);}
+mat3 ry(float a){float c=cos(a),s=sin(a);return mat3(c,0,-s,0,1,0,s,0,c);}
+void main(){
+ vec2 uv=(gl_FragCoord.xy-0.5*uRes)/uRes.y;
+ vec3 rd=normalize(rx(-0.32)*vec3(uv,-1.5));
+ vec3 C=vec3(0.0,-6.35,-3.0); float R=6.0;
+ vec3 L=normalize(vec3(0.5,0.7,0.6));
+ float b=dot(rd,C), c=dot(C,C)-R*R, disc=b*b-c;
+ vec3 col=vec3(0.0);
+ float st=h3(vec3(floor(gl_FragCoord.xy/1.5),3.0));
+ if(st>0.9965) col+=vec3(0.75+0.25*sin(uTime*2.0+st*80.0));
+ float closest=length(cross(rd,C))-R;
+ if(disc>0.0){
+  float t=b-sqrt(disc); vec3 p=rd*t; vec3 n=normalize(p-C);
+  vec3 q=ry(uTime*0.012)*n;
+  float land=smoothstep(0.52,0.6,fbm(q*2.2));
+  vec3 ocean=mix(vec3(0.03,0.10,0.22),vec3(0.06,0.20,0.36),fbm(q*8.0));
+  vec3 ground=mix(vec3(0.35,0.31,0.24),vec3(0.24,0.28,0.17),fbm(q*9.0));
+  vec3 surf=mix(ocean,ground,land);
+  vec3 qc=ry(uTime*0.02)*n;
+  float cl=smoothstep(0.45,0.75,fbm(qc*4.0+vec3(0.0,uTime*0.01,0.0)));
+  cl=max(cl,0.6*smoothstep(0.55,0.8,fbm(qc*11.0)));
+  surf=mix(surf,vec3(0.92,0.93,0.95),cl);
+  float dif=clamp(dot(n,L),0.0,1.0)*0.85+0.15;
+  float fr=pow(1.0-clamp(dot(n,-rd),0.0,1.0),3.0);
+  col=surf*dif+vec3(0.35,0.6,1.0)*fr*0.8;
+ } else {
+  col+=vec3(0.25,0.5,1.0)*exp(-max(closest,0.0)*28.0)*0.9;
+ }
+ gl_FragColor=vec4(col*uDim,1.0);
+}
+</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 
 <script>
@@ -327,6 +374,7 @@ function renderStepText() {
   const s = steps[TH.step];
   $('kicker').textContent = `Step ${TH.step + 1} of ${steps.length}`;
   $('stepTitle').textContent = s.t;
+  $('cap').textContent = `${TH.step + 1} · ${s.t}`;
   $('stepText').textContent = s.txt(TH.r);
   rowsDef.forEach(([k]) => $('row_'+k).classList.toggle('on', s.rows.includes(k)));
   document.querySelectorAll('#dots button').forEach((b,i) => b.setAttribute('aria-pressed', i === TH.step));
@@ -342,13 +390,24 @@ $('play').onclick = () => {
   if (timer) return stopPlay();
   $('play').setAttribute('aria-pressed','true'); $('play').textContent = 'Pause';
   TH.setStep(TH.step + 1);
-  timer = setInterval(() => TH.setStep(TH.step + 1), 6000);
+  timer = setInterval(() => TH.setStep(TH.step + 1), 3000);
 };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.getAttribute('role') === 'slider') return;
   if (e.key === 'ArrowRight') { stopPlay(); TH.setStep(TH.step + 1); }
   if (e.key === 'ArrowLeft') { stopPlay(); TH.setStep(TH.step - 1); }
 });
+const stageL = $('stageL'), fsBtn = $('fs');
+const isFull = () => document.fullscreenElement === stageL || stageL.classList.contains('max');
+const fsLabel = () => { fsBtn.textContent = isFull() ? '✕ Exit full screen' : '⤢ Full screen'; };
+fsBtn.onclick = () => {
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  if (stageL.classList.contains('max')) { stageL.classList.remove('max'); fsLabel(); return; }
+  const req = stageL.requestFullscreen ? stageL.requestFullscreen() : Promise.reject();
+  Promise.resolve(req).catch(() => { stageL.classList.add('max'); fsLabel(); });
+};
+document.addEventListener('fullscreenchange', fsLabel);
+addEventListener('keydown', e => { if (e.key === 'Escape' && stageL.classList.contains('max')) { stageL.classList.remove('max'); fsLabel(); } });
 $('ctl').addEventListener('input', update);
 $('reset').onclick = () => { inputs.forEach(k => $(k).value = defaults[k]); update(); };
 update();
@@ -379,7 +438,16 @@ renderer.domElement.setAttribute('aria-label','3D model of a conduction-cooled S
 document.getElementById('loading').remove();
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#050505');
+scene.background = null;
+renderer.autoClear = false;
+const bgScene = new THREE.Scene(), bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const bgMat = new THREE.ShaderMaterial({
+  uniforms: {uTime: {value: 0}, uRes: {value: new THREE.Vector2(1, 1)}, uDim: {value: 1}},
+  vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: document.getElementById('earthFrag').textContent,
+  depthWrite: false, depthTest: false
+});
+bgScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat));
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 400);
@@ -518,7 +586,7 @@ let camAnim = null;
 function goStep(i) {
   const s = S[i];
   const from = {p:camera.position.clone(), t:controls.target.clone()};
-  camAnim = {from, to:{p:new THREE.Vector3(...s.cam), t:new THREE.Vector3(...s.tgt)}, t0:performance.now(), dur:reduce ? 0 : 1400};
+  camAnim = {from, to:{p:new THREE.Vector3(...s.cam), t:new THREE.Vector3(...s.tgt)}, t0:performance.now(), dur:reduce ? 0 : 700};
 }
 function applyParts() {
   lid.position.y = H + 1.4 + cur.lid;
@@ -582,7 +650,7 @@ const v = new THREE.Vector3();
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const tgt = S[TH.step], k = reduce ? 1 : 1 - Math.exp(-dt * 3.2);
+  const tgt = S[TH.step], k = reduce ? 1 : 1 - Math.exp(-dt * 6.4);
   for (const key of ['lid','lift','ex']) cur[key] += (tgt[key] - cur[key]) * k;
   applyParts();
   if (camAnim) {
@@ -595,8 +663,16 @@ function frame(now) {
   const w = viewer.clientWidth, h = viewer.clientHeight, sx = Math.round(split * w);
   renderer.setScissorTest(true);
   renderer.setViewport(0, 0, w, h);
-  if (sx > 0) { meshes.forEach(m => m.material = m.userData.hw); renderer.setScissor(0, 0, sx, h); renderer.render(scene, camera); }
-  if (sx < w) { meshes.forEach(m => m.material = thermalMat); renderer.setScissor(sx, 0, w - sx, h); renderer.render(scene, camera); }
+  const pr = renderer.getPixelRatio();
+  bgMat.uniforms.uRes.value.set(w * pr, h * pr);
+  if (!reduce) bgMat.uniforms.uTime.value = now / 1000;
+  const pass = (x0, x1, mat, dim) => {
+    renderer.setScissor(x0, 0, x1 - x0, h); renderer.clear();
+    bgMat.uniforms.uDim.value = dim; renderer.render(bgScene, bgCam); renderer.clearDepth();
+    meshes.forEach(m => m.material = mat || m.userData.hw); renderer.render(scene, camera);
+  };
+  if (sx > 0) pass(0, sx, null, 1);
+  if (sx < w) pass(sx, w, thermalMat, 0.35);
   scene.updateMatrixWorld();
   for (const l of L) {
     const on = l.steps.includes(TH.step) && !camAnim;
