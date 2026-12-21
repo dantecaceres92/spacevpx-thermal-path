@@ -32,7 +32,7 @@ header span{color:var(--mute);font-size:14px}
 .intro h1{font-size:clamp(30px,4.2vw,48px);max-width:22ch}
 .intro p{color:var(--mute);max-width:70ch;margin:12px 0 0}
 </style>
-<header><div class="wrap"><div><b>Dante Cáceres</b> <span>· Satellite thermal engineer · CFD</span></div></header>
+<header><div class="wrap"><div><b>Dante Cáceres</b> <span>· Satellite thermal engineer · CFD</span></div><span><a href="https://github.com/dantecaceres92/cubesat-thermal-agent">github.com/dantecaceres92/cubesat-thermal-agent</a></span></div></header>
 <section class="intro wrap">
 <h1>Following the heat out of a SpaceVPX module</h1>
 <p>A first-order nodal model of a conduction-cooled 3U card, solved live in your browser: from the FPGA junction, through two parallel paths, the wedge locks and the chassis walls, down to a 55&nbsp;°C TRP. Drag the divider to compare the hardware with its thermal map.</p>
@@ -152,19 +152,19 @@ footer .wrap{padding-block:20px;color:var(--mute);font-size:14px;display:flex;ju
 </style>
 <section class="wrap model">
 <h2>The model behind the numbers</h2>
-<p>Eight unknown nodes, one fixed boundary. Each link is a thermal resistance; the solver assembles the conductance matrix and solves <b>G·T = Q</b> with the TRP as a fixed temperature. The split between the two FPGA paths comes out of the solution, it is not assumed.</p>
+<p>Seven unknown nodes, one fixed boundary: the TRP on the baseplate. Each link is a thermal resistance; the solver assembles the conductance matrix and solves <b>G·T = Q</b> with the TRP as a fixed temperature. The split between the two FPGA paths comes out of the solution, it is not assumed.</p>
 <div class="net">
-<svg viewBox="0 0 1000 250" role="img" aria-label="Thermal network: junction to frame through the lid and gap pad, junction to PCB through the balls and vias, both to the card edge, then wedge lock, chassis wall, baseplate and TRP">
+<svg viewBox="0 0 1000 250" role="img" aria-label="Thermal network: junction to frame through the lid and gap pad, junction to PCB through the balls and vias, both to the card edge, then wedge lock and chassis wall to the TRP on the baseplate">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6e6e6e"/></marker></defs>
 <g stroke="#6e6e6e" stroke-width="1.5" fill="none" marker-end="url(#ar)">
 <path d="M95,125 L195,58"/><path d="M265,50 L375,50"/><path d="M445,58 L540,118"/>
 <path d="M95,135 L195,192"/><path d="M265,200 L375,200"/><path d="M445,192 L540,132"/>
-<path d="M610,125 L680,125"/><path d="M750,125 L800,125"/><path d="M870,125 L915,125"/>
+<path d="M610,125 L703,125"/><path d="M775,125 L873,125"/>
 </g>
 <g font-size="12" fill="#9b9b9b">
 <text x="120" y="80">R jc,top</text><text x="285" y="38">R pad + spread</text><text x="490" y="74">R frame</text>
 <text x="110" y="180">R j-ball</text><text x="282" y="222">R balls + vias</text><text x="480" y="188">R pcb + edge</text>
-<text x="622" y="112">R wedge</text><text x="752" y="112">R wall</text><text x="872" y="112">R base</text>
+<text x="630" y="112">R wedge</text><text x="800" y="112">R wall</text>
 </g>
 <g id="netNodes"></g>
 </svg>
@@ -192,7 +192,6 @@ function solveThermal(inp) {
   const p = Object.assign({trp:55,qFpga:18,qRest:6,qOthers:40,gWedge:3,kPad:1.5,nVias:200,viaEff:0.85}, inp || {});
   const kAl = 167, kCu = 390, kFr4z = 0.35, kSolder = 50;
   const R = {};
-  R.base = 1 / (1500 * 0.20 * 0.15);
   R.wall = 0.06 / (kAl * 2 * 0.006 * 0.20);
   R.wedge = 1 / (2 * p.gWedge);
   const aFpga = 0.035 * 0.035;
@@ -211,7 +210,7 @@ function solveThermal(inp) {
   const kxy = 30;
   R.pcb = 0.10 / (4 * kxy * 0.0016 * 0.16);
   R.edge = 0.30;
-  const N = ['J','C','F','S','P','E','Rl','B'];
+  const N = ['J','C','F','S','P','E','Rl'];
   const idx = Object.fromEntries(N.map((n, i) => [n, i]));
   const n = N.length;
   const G = Array.from({length:n}, () => new Array(n).fill(0));
@@ -224,7 +223,7 @@ function solveThermal(inp) {
   };
   link('J','C',R.jcTop); link('C','F',R.pad + R.spreadF); link('F','E',R.frame);
   link('J','S',R.jBall); link('S','P',R.balls + R.vias); link('P','E',R.pcb + R.edge);
-  link('E','Rl',R.wedge); link('Rl','B',R.wall); link('TRP','B',R.base);
+  link('E','Rl',R.wedge); link('TRP','Rl',R.wall);
   Q[idx.J] += p.qFpga; Q[idx.F] += p.qRest; Q[idx.Rl] += p.qOthers;
   const A = G.map((r, i) => r.concat([Q[i]]));
   for (let c = 0; c < n; c++) {
@@ -239,7 +238,7 @@ function solveThermal(inp) {
   }
   const T = {};
   N.forEach((k, i) => { T[k] = A[i][n] / A[i][i]; });
-  T.TRP = p.trp;
+  T.TRP = p.trp; T.B = p.trp;
   const qTop = (T.J - T.C) / R.jcTop;
   const qBot = (T.J - T.S) / R.jBall;
   T.solder = T.S - qBot * R.balls / 2;
@@ -257,15 +256,15 @@ const inputs = ['qFpga','qRest','qOthers','gWedge','kPad','nVias'];
 const units = {qFpga:' W',qRest:' W',qOthers:' W',gWedge:' W/K',kPad:' W/m·K',nVias:''};
 const defaults = {qFpga:18,qRest:6,qOthers:40,gWedge:3,kPad:1.5,nVias:200};
 const steps = [
-  {t:'The unit', s:'Unit', rows:['TRP','B'], txt:r=>`A conduction-cooled SpaceVPX chassis bolted to the spacecraft panel. There is no air: every one of the ${f1(r.qTotal)} W has to leave by conduction through the baseplate. The panel interface is the TRP, held at an assumed hot-case 55 °C. The baseplate contact alone adds ${f1(r.T.B - r.T.TRP)} K.`},
-  {t:'Inside the box', s:'Box', rows:['Rl','B','TRP'], txt:r=>`Five 3U modules. Each card clamps its two long edges to card guides in the chassis with wedge locks, and the walls carry the heat down to the baseplate. Walls plus baseplate: ${f1(r.T.Rl - r.T.TRP)} K above the TRP before the heat even reaches a card.`},
+  {t:'The unit', s:'Unit', rows:['TRP'], txt:r=>`A conduction-cooled SpaceVPX chassis bolted to the spacecraft panel. There is no air: every one of the ${f1(r.qTotal)} W has to leave by conduction through the baseplate. The TRP sits on the baseplate mounting foot and is held at an assumed hot-case 55 °C; the panel contact is on the spacecraft side of that boundary.`},
+  {t:'Inside the box', s:'Box', rows:['Rl','TRP'], txt:r=>`Five 3U modules. Each card clamps its two long edges to card guides in the chassis with wedge locks, and the walls carry the heat down to the baseplate. The walls alone: ${f1(r.T.Rl - r.T.TRP)} K above the TRP before the heat even reaches a card.`},
   {t:'One module', s:'Module', rows:['E','Rl'], txt:r=>`This card dissipates ${f1(r.qModule)} W and its only exits are the two clamped edges. That makes the wedge-lock interface a usual bottleneck: ${f1(r.T.E - r.T.Rl)} K across it at ${f1(r.p.gWedge)} W/K per edge. Try the wedge-lock slider.`},
   {t:'Exploded module', s:'Exploded', rows:['J','C','F','P','E'], txt:r=>`Two parallel paths leave the FPGA. Up through the lid and the gap pad into the aluminium frame: ${Math.round(r.qTop / r.p.qFpga * 100)}%. Down through the BGA balls and vias into the PCB copper planes and out at the card edges: ${Math.round(r.qBot / r.p.qFpga * 100)}%. The network sets the split.`},
   {t:'Margins', s:'Margins', rows:['solder','J'], txt:r=>{const lim = r.margin.solder < r.margin.junction ? 'the solder joint' : 'the junction'; return `The tightest limit here is ${lim}: solder at ${f1(r.T.solder)} °C against 85 °C, junction at ${f1(r.T.J)} °C against a derated 110 °C. The board-level FE result alone would not show this; it takes a component-level check.`;}}
 ];
 const rowsDef = [
   ['J','FPGA junction'],['solder','Solder joint'],['P','PCB under FPGA'],['C','FPGA lid'],['F','Frame hot spot'],
-  ['E','Card edge'],['Rl','Card guide'],['B','Baseplate'],['TRP','TRP boundary']
+  ['E','Card edge'],['Rl','Card guide'],['TRP','Baseplate · TRP']
 ];
 $('chain').innerHTML = rowsDef.map(([k,n]) => `<div class="row" id="row_${k}"><span class="n">${n}</span><span class="bar"><i id="bar_${k}"></i></span><span class="v" id="val_${k}"></span></div>`).join('');
 $('dots').innerHTML = steps.map((s,i) => `<button data-step="${i}" aria-pressed="${i===0}">${i+1} · ${s.s}</button>`).join('');
@@ -276,13 +275,13 @@ const eqDefs = [
   ['BGA balls','R = h / (k_SnPb·N·πd²/4)', r=>`1156 balls, Ø0.5 mm: <b>${r.R.balls.toFixed(3)} K/W</b>`],
   ['Frame and PCB to both edges','R = L / (4·k·t·w)', r=>`Frame: <b>${r.R.frame.toFixed(3)} K/W</b> · PCB planes (k_xy 30): <b>${r.R.pcb.toFixed(2)} K/W</b>`],
   ['Wedge locks','R = 1 / (2·G_WL)', r=>`Two edges at ${f1(r.p.gWedge)} W/K: <b>${r.R.wedge.toFixed(3)} K/W</b>`],
-  ['Walls and baseplate','R = L/(kA) · R = 1/(h_c·A)', r=>`Walls <b>${r.R.wall.toFixed(3)}</b> · base contact <b>${r.R.base.toFixed(3)} K/W</b>`],
+  ['Walls to baseplate','R = L / (k·A)', r=>`Two guide walls, 6 mm Al: <b>${r.R.wall.toFixed(3)} K/W</b>`],
   ['Package','R_jc,top · R_j-ball (datasheet type)', r=>`<b>${r.R.jcTop.toFixed(2)}</b> and <b>${r.R.jBall.toFixed(2)} K/W</b>, lidded FCBGA class`],
-  ['Solution','G·T = Q, T_TRP fixed', r=>`Energy check: ${f1((r.T.B - r.T.TRP) / r.R.base)} W out of the baseplate for ${f1(r.qTotal)} W in`]
+  ['Solution','G·T = Q, T_TRP fixed', r=>`Energy check: ${f1((r.T.Rl - r.T.TRP) / r.R.wall)} W into the baseplate for ${f1(r.qTotal)} W in`]
 ];
 $('eqs').innerHTML = eqDefs.map((e,i) => `<div class="eq"><h3>${e[0]}</h3><code>${e[1]}</code><p id="eq${i}"></p></div>`).join('');
 
-const nodesSvg = [['J',60,130,'Junction'],['C',230,50,'FPGA lid'],['F',410,50,'Frame'],['S',230,200,'Solder'],['P',410,200,'PCB'],['E',575,125,'Card edge'],['Rl',715,125,'Guide'],['B',835,125,'Base'],['TRP',950,125,'TRP']];
+const nodesSvg = [['J',60,130,'Junction'],['C',230,50,'FPGA lid'],['F',410,50,'Frame'],['S',230,200,'Solder'],['P',410,200,'PCB'],['E',575,125,'Card edge'],['Rl',740,125,'Guide'],['TRP',910,125,'TRP · base']];
 $('netNodes').innerHTML = nodesSvg.map(([k,x,y,n]) => `<g><circle cx="${x}" cy="${y}" r="34" fill="#141414" stroke="${k==='TRP'?'#5cc8ff':'#3d3d3d'}" stroke-width="1.5" id="nc_${k}"/><text x="${x}" y="${y-4}" text-anchor="middle" font-size="12" fill="#9b9b9b">${n}</text><text x="${x}" y="${y+14}" text-anchor="middle" font-size="14" font-weight="600" id="nt_${k}"></text></g>`).join('');
 
 window.TH = {r:null, step:0, listeners:[]};
@@ -535,8 +534,7 @@ function applyParts() {
 
 const labelsEl = document.getElementById('labels');
 const L = [
-  {txt:T=>`TRP <b>${T.TRP.toFixed(0)} °C</b>`, at:()=>new THREE.Vector3(-W/2, 0, D/2 + 2), steps:[0,1]},
-  {txt:T=>`Baseplate <b>${T.B.toFixed(1)} °C</b>`, at:()=>new THREE.Vector3(W/2, 1, D/2), steps:[0]},
+  {txt:T=>`TRP · baseplate foot <b>${T.TRP.toFixed(0)} °C</b>`, at:()=>new THREE.Vector3(W/2, 1, D/2), steps:[0,1]},
   {txt:T=>`Card guide <b>${T.Rl.toFixed(1)} °C</b>`, at:()=>new THREE.Vector3(slotX(0), H + 0.6, D/2), steps:[1,2]},
   {txt:T=>`Wedge lock <b>${((T.E + T.Rl)/2).toFixed(1)} °C</b>`, at:()=>parts.wedge[1][0].localToWorld(new THREE.Vector3(0.3, 5.9, -D/2 + 2)), steps:[2,3]},
   {txt:T=>`Card edge <b>${T.E.toFixed(1)} °C</b>`, at:()=>hero.localToWorld(new THREE.Vector3(0, -5.4, D/2 - 1)), steps:[2]},

@@ -16,7 +16,6 @@ function solveThermal(inp) {
   const kAl = 167, kCu = 390, kFr4z = 0.35, kSolder = 50;
   const R = {};
   // Chassis
-  R.base = 1 / (1500 * 0.20 * 0.15);                 // baseplate to TRP: h·A, bolted with filler
   R.wall = 0.06 / (kAl * 2 * 0.006 * 0.20);          // card-guide walls down to baseplate, L/(kA)
   R.wedge = 1 / (2 * p.gWedge);                      // two card edges in parallel
   // Hero module, top path (FPGA lid -> gap pad -> frame -> edges)
@@ -39,7 +38,7 @@ function solveThermal(inp) {
   R.edge = 0.30;                                     // PCB edge clamped to frame rail
 
   // Unknown nodes
-  const N = ['J', 'C', 'F', 'S', 'P', 'E', 'Rl', 'B'];
+  const N = ['J', 'C', 'F', 'S', 'P', 'E', 'Rl'];
   const idx = Object.fromEntries(N.map((n, i) => [n, i]));
   const n = N.length;
   const G = Array.from({ length: n }, () => new Array(n).fill(0));
@@ -57,8 +56,7 @@ function solveThermal(inp) {
   link('S', 'P', R.balls + R.vias);
   link('P', 'E', R.pcb + R.edge);
   link('E', 'Rl', R.wedge);
-  link('Rl', 'B', R.wall);
-  link('TRP', 'B', R.base);
+  link('TRP', 'Rl', R.wall);  // TRP is on the baseplate foot
   Q[idx.J] += p.qFpga;
   Q[idx.F] += p.qRest;
   Q[idx.Rl] += p.qOthers;
@@ -77,7 +75,7 @@ function solveThermal(inp) {
   }
   const T = {};
   N.forEach((k, i) => { T[k] = A[i][n] / A[i][i]; });
-  T.TRP = p.trp;
+  T.TRP = p.trp; T.B = p.trp;
   const qTop = (T.J - T.C) / R.jcTop;
   const qBot = (T.J - T.S) / R.jBall;
   // Solder joint: the ball layer sits between S (top of balls) and P; report the hotter side
