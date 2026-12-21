@@ -672,8 +672,12 @@ const S = [
   {sat:1, lid:60, lift:15, ex:1, cam:[-18,28,22], tgt:[-5,23.5,1.5]}
 ];
 const cur = {sat:0, lid:0, lift:0, ex:0};
+const intro = {t0: performance.now(), dur: 6500, auto: !reduce};
+const introDir = (() => { const f = new THREE.Vector3(...S[0].tgt).sub(new THREE.Vector3(...S[0].cam)).normalize(); return f.clone().cross(new THREE.Vector3(0, 1, 0)).normalize().add(f.multiplyScalar(-0.25)); })();
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { intro.auto = false; }, true);
 let camAnim = null;
 function goStep(i) {
+  if (i === 0) intro.t0 = performance.now();
   const s = S[i];
   const from = {p:camera.position.clone(), t:controls.target.clone()};
   camAnim = {from, to:{p:new THREE.Vector3(...s.cam), t:new THREE.Vector3(...s.tgt)}, t0:performance.now(), dur:reduce ? 0 : 700};
@@ -732,8 +736,8 @@ new ResizeObserver(resize).observe(viewer);
 resize();
 
 TH.listeners.push((r, stepChanged) => { if (stepChanged) goStep(TH.step); else paint(); refreshLabelText(); });
-paint(); refreshLabelText(); goStep(0);
-if (!reduce) { camera.position.set(-420, 200, 460); camAnim.from.p = camera.position.clone(); camAnim.dur = 1600; }
+paint(); refreshLabelText();
+camera.position.set(...S[0].cam); controls.target.set(...S[0].tgt); intro.t0 = performance.now();
 
 const ease = u => u < 0.5 ? 4*u*u*u : 1 - (-2*u + 2) ** 3 / 2;
 const v = new THREE.Vector3();
@@ -755,6 +759,20 @@ function frame(now) {
   shownSplit = reduce ? want : shownSplit + (want - shownSplit) * k;
   divider.style.left = (shownSplit * 100) + '%';
   applySat();
+  let e = 1;
+  if (TH.step === 0 && !reduce) { const u = Math.min(1, (now - intro.t0) / intro.dur); e = 1 - (1 - u) ** 3; }
+  if (e < 1) {
+    const r = 1 - e;
+    const sxN = -0.92 * r, syN = 0.16 * r + 0.07 * Math.sin(Math.PI * r);
+    const dEnd = camera.position.distanceTo(new THREE.Vector3(...S[0].tgt)), dStart = 3200;
+    const d = 1 / (1 / dStart + (1 / dEnd - 1 / dStart) * e);
+    const ray = new THREE.Vector3(sxN, syN, 0.5).unproject(camera).sub(camera.position).normalize();
+    const pos = camera.position.clone().addScaledVector(ray, d).sub(new THREE.Vector3(...S[0].tgt));
+    sat.position.copy(pos); chassis.position.copy(pos);
+  } else { sat.position.set(0, 0, 0); chassis.position.set(0, 0, 0); }
+  sat.rotation.y = chassis.rotation.y = -(1 - e) * 0.9;
+  sat.rotation.z = chassis.rotation.z = (1 - e) * 0.12;
+  if (intro.auto && TH.step === 0 && now - intro.t0 > intro.dur + 900) { intro.auto = false; TH.setStep(1); }
   const w = viewer.clientWidth, h = viewer.clientHeight, sx = Math.round(shownSplit * w);
   renderer.setScissorTest(true);
   renderer.setViewport(0, 0, w, h);
