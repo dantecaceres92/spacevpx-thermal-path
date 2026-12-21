@@ -32,7 +32,7 @@ header span{color:var(--mute);font-size:14px}
 .intro h1{font-size:clamp(30px,4.2vw,48px);max-width:22ch}
 .intro p{color:var(--mute);max-width:70ch;margin:12px 0 0}
 </style>
-<header><div class="wrap"><div><b>Dante Cáceres</b> <span>· Satellite thermal engineer · CFD</span></div></header>
+<header><div class="wrap"><div><b>Dante Cáceres</b> <span>· Satellite thermal engineer · CFD</span></div><span>Interactive first-order thermal model</span></div></header>
 <section class="intro wrap">
 <h1>Following the heat out of a SpaceVPX module</h1>
 <p>A first-order nodal model of a conduction-cooled 3U card, solved live in your browser: from the FPGA junction, through two parallel paths, the wedge locks and the chassis walls, down to a 55&nbsp;°C TRP. Drag the divider to compare the hardware with its thermal map.</p>
@@ -64,6 +64,7 @@ header span{color:var(--mute);font-size:14px}
 #stageL:fullscreen .viewer,#stageL.max .viewer{flex:1;height:auto;min-height:0}
 #stageL:fullscreen .cap,#stageL.max .cap{font-size:20px}
 @media(max-width:700px){.cap{display:none}}
+.tag,.legend,.divider{transition:opacity .4s}.sat .tag,.sat .legend,.sat .divider{opacity:0;pointer-events:none}
 </style>
 <section class="wrap stage">
 <div id="stageL">
@@ -303,6 +304,7 @@ const inputs = ['qFpga','qRest','qOthers','gWedge','kPad','nVias'];
 const units = {qFpga:' W',qRest:' W',qOthers:' W',gWedge:' W/K',kPad:' W/m·K',nVias:''};
 const defaults = {qFpga:18,qRest:6,qOthers:40,gWedge:3,kPad:1.5,nVias:200};
 const steps = [
+  {t:'The spacecraft', s:'Satellite', rows:[], txt:r=>`A generic LEO spacecraft. Inside the bus, bolted to an internal panel, sits a conduction-cooled SpaceVPX avionics unit dissipating ${f1(r.qTotal)} W. Orbit, attitude and radiators set the panel temperature; the unit only sees its TRP. Let's open the bus.`},
   {t:'The unit', s:'Unit', rows:['TRP'], txt:r=>`A conduction-cooled SpaceVPX chassis bolted to the spacecraft panel. There is no air: every one of the ${f1(r.qTotal)} W has to leave by conduction through the baseplate. The TRP sits on the baseplate mounting foot and is held at an assumed hot-case 55 °C; the panel contact is on the spacecraft side of that boundary.`},
   {t:'Inside the box', s:'Box', rows:['Rl','TRP'], txt:r=>`Five 3U modules. Each card clamps its two long edges to card guides in the chassis with wedge locks, and the walls carry the heat down to the baseplate. The walls alone: ${f1(r.T.Rl - r.T.TRP)} K above the TRP before the heat even reaches a card.`},
   {t:'One module', s:'Module', rows:['E','Rl'], txt:r=>`This card dissipates ${f1(r.qModule)} W and its only exits are the two clamped edges. That makes the wedge-lock interface a usual bottleneck: ${f1(r.T.E - r.T.Rl)} K across it at ${f1(r.p.gWedge)} W/K per edge. Try the wedge-lock slider.`},
@@ -375,6 +377,7 @@ function renderStepText() {
   $('kicker').textContent = `Step ${TH.step + 1} of ${steps.length}`;
   $('stepTitle').textContent = s.t;
   $('cap').textContent = `${TH.step + 1} · ${s.t}`;
+  $('viewer').classList.toggle('sat', TH.step === 0);
   $('stepText').textContent = s.txt(TH.r);
   rowsDef.forEach(([k]) => $('row_'+k).classList.toggle('on', s.rows.includes(k)));
   document.querySelectorAll('#dots button').forEach((b,i) => b.setAttribute('aria-pressed', i === TH.step));
@@ -450,10 +453,10 @@ const bgMat = new THREE.ShaderMaterial({
 bgScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat));
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
-const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 400);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 3000);
 camera.position.set(40, 30, 44);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 12; controls.maxDistance = 120;
+controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 12; controls.maxDistance = 900;
 controls.target.set(0, 6, 0);
 scene.add(new THREE.HemisphereLight('#e6e6e6', '#1a1a22', 0.9));
 const sun = new THREE.DirectionalLight('#ffffff', 1.6); sun.position.set(30, 50, 25); scene.add(sun);
@@ -480,6 +483,70 @@ function box(w, h, d, mat, tf, parent, x, y, z, seg) {
   m.userData = {hw:mat, tf};
   parent.add(m); meshes.push(m);
   return m;
+}
+
+const sat = new THREE.Group(); scene.add(sat);
+const satMats = [];
+const sm = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({transparent:true}, o)); satMats.push(m); return m; };
+const SM = {
+  skin: sm({color:'#c9ced4', metalness:0.9, roughness:0.38}),
+  seam: sm({color:'#2a2d31', metalness:0.5, roughness:0.6}),
+  gold: sm({color:'#c08a3e', metalness:1, roughness:0.35}),
+  copper: sm({color:'#a0602e', metalness:1, roughness:0.4}),
+  dark: sm({color:'#16181c', metalness:0.4, roughness:0.5}),
+  dish: sm({color:'#b9bec4', metalness:0.85, roughness:0.3, side:THREE.DoubleSide})
+};
+const cellCanvas = document.createElement('canvas'); cellCanvas.width = 256; cellCanvas.height = 512;
+{ const g = cellCanvas.getContext('2d'); g.fillStyle = '#9aa3ad'; g.fillRect(0, 0, 256, 512);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) { const x = 6 + i * 62, y = 6 + j * 63;
+    const gr = g.createLinearGradient(x, y, x + 58, y + 58); gr.addColorStop(0, '#13203a'); gr.addColorStop(1, '#070d1a');
+    g.fillStyle = gr; g.fillRect(x, y, 56, 57); g.fillStyle = 'rgba(160,180,210,.25)'; for (let k = 1; k < 4; k++) g.fillRect(x, y + k * 14, 56, 1); } }
+const cellTex = new THREE.CanvasTexture(cellCanvas); cellTex.colorSpace = THREE.SRGBColorSpace; cellTex.anisotropy = 4;
+SM.cells = sm({map:cellTex, metalness:0.35, roughness:0.25});
+const sbox = (w, h, d, m, x, y, z, parent) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); (parent || sat).add(o); return o; };
+const BS = 70, BH = 62, by0 = -1.6;
+const busFloor = sbox(BS, 1.2, BS, SM.skin, 0, -1.0, 0);
+const skinParts = new THREE.Group(); sat.add(skinParts);
+for (const sx of [-1, 1]) sbox(1, BH, BS, SM.skin, sx * BS / 2, by0 + BH / 2, 0, skinParts);
+for (const sz of [-1, 1]) sbox(BS, BH, 1, SM.skin, 0, by0 + BH / 2, sz * BS / 2, skinParts);
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) sbox(1.6, BH, 1.6, SM.seam, sx * BS / 2, by0 + BH / 2, sz * BS / 2, skinParts);
+const busTop = new THREE.Group(); busTop.position.y = by0 + BH; sat.add(busTop);
+sbox(BS + 1.6, 1.2, BS + 1.6, SM.skin, 0, 0, 0, busTop);
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const decor = (face) => {
+  for (let i = 0; i < 9; i++) {
+    const a = (rnd() - 0.5) * (BS - 12), b = 6 + rnd() * (BH - 14), sz = 3 + rnd() * 6, dp = 1.5 + rnd() * 3, m = rnd() < 0.55 ? SM.gold : rnd() < 0.5 ? SM.copper : SM.dark;
+    if (face === 'x') sbox(dp, sz, sz * 0.8, m, BS / 2 + dp / 2, by0 + b, a, skinParts);
+    if (face === 'z') sbox(sz, sz * 0.8, dp, m, a, by0 + b, BS / 2 + dp / 2, skinParts);
+    if (face === '-z') sbox(sz, sz * 0.8, dp, m, a, by0 + b, -BS / 2 - dp / 2, skinParts);
+  }
+  if (face === 'top') for (let i = 0; i < 10; i++) { const s2 = 3 + rnd() * 6; sbox(s2, 1.5 + rnd() * 3, s2 * 0.8, rnd() < 0.6 ? SM.gold : SM.dark, (rnd() - 0.5) * (BS - 12), 1.6, (rnd() - 0.5) * (BS - 12), busTop); }
+};
+['x','z','-z','top'].forEach(decor);
+const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 70, 8), SM.skin); mast.position.set(14, 36, -14); busTop.add(mast);
+const wings = new THREE.Group(); sat.add(wings);
+for (const sz of [-1, 1]) {
+  const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 14, 8), SM.skin); yoke.rotation.x = Math.PI / 2; yoke.position.set(0, 30, sz * (BS / 2 + 7)); wings.add(yoke);
+  for (let i = 0; i < 3; i++) {
+    const pnl = new THREE.Mesh(new THREE.BoxGeometry(36, 0.6, 30), [SM.seam, SM.seam, SM.cells, SM.dark, SM.seam, SM.seam]);
+    pnl.position.set(0, 30, sz * (BS / 2 + 14 + 15 + i * 31.5)); pnl.rotation.z = 0.5; wings.add(pnl);
+  }
+}
+const dishG = new THREE.Group(); sat.add(dishG); dishG.position.set(-BS / 2 - 16, 30, 6);
+{ const pts = []; for (let i = 0; i <= 28; i++) { const r = 24 * i / 28; pts.push(new THREE.Vector2(r, r * r / 48)); }
+  const bowl = new THREE.Mesh(new THREE.LatheGeometry(pts, 48), SM.dish); bowl.rotation.z = Math.PI / 2; dishG.add(bowl);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 16, 10), SM.skin); arm.rotation.z = Math.PI / 2; arm.position.x = 8; dishG.add(arm);
+  const focus = new THREE.Vector3(-14, 0, 0);
+  for (let k = 0; k < 3; k++) { const ang = k * 2 * Math.PI / 3, rim = new THREE.Vector3(-12, Math.cos(ang) * 23, Math.sin(ang) * 23);
+    const len = rim.distanceTo(focus), st = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, len, 6), SM.skin);
+    st.position.copy(rim).add(focus).multiplyScalar(0.5); st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), focus.clone().sub(rim).normalize()); dishG.add(st); }
+  const horn = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 5, 12), SM.dark); horn.rotation.z = Math.PI / 2; horn.position.copy(focus); dishG.add(horn); }
+function applySat() {
+  const o = cur.sat;
+  const fade = Math.max(0, 1 - o * 1.6);
+  satMats.forEach(m => { m.opacity = fade; m.depthWrite = fade > 0.98; });
+  sat.visible = fade > 0.01;
+  busTop.position.y = by0 + BH + o * 70;
 }
 const W = 24, H = 14, D = 18;
 const chassis = new THREE.Group(); scene.add(chassis);
@@ -575,13 +642,14 @@ function paint() {
 }
 
 const S = [
-  {lid:0, lift:0, ex:0, cam:[50,34,58], tgt:[0,6,0]},
-  {lid:18, lift:0, ex:0, cam:[38,56,52], tgt:[0,8,0]},
-  {lid:60, lift:15, ex:0, cam:[40,40,54], tgt:[0,15,0]},
-  {lid:60, lift:15, ex:1, cam:[-34,34,42], tgt:[-6,22,0]},
-  {lid:60, lift:15, ex:1, cam:[-18,28,22], tgt:[-5,23.5,1.5]}
+  {sat:0, lid:0, lift:0, ex:0, cam:[-262,128,288], tgt:[0,24,0]},
+  {sat:1, lid:0, lift:0, ex:0, cam:[50,34,58], tgt:[0,6,0]},
+  {sat:1, lid:18, lift:0, ex:0, cam:[38,56,52], tgt:[0,8,0]},
+  {sat:1, lid:60, lift:15, ex:0, cam:[40,40,54], tgt:[0,15,0]},
+  {sat:1, lid:60, lift:15, ex:1, cam:[-34,34,42], tgt:[-6,22,0]},
+  {sat:1, lid:60, lift:15, ex:1, cam:[-18,28,22], tgt:[-5,23.5,1.5]}
 ];
-const cur = {lid:0, lift:0, ex:0};
+const cur = {sat:0, lid:0, lift:0, ex:0};
 let camAnim = null;
 function goStep(i) {
   const s = S[i];
@@ -602,22 +670,22 @@ function applyParts() {
 
 const labelsEl = document.getElementById('labels');
 const L = [
-  {txt:T=>`TRP · baseplate foot <b>${T.TRP.toFixed(0)} °C</b>`, at:()=>new THREE.Vector3(W/2, 1, D/2), steps:[0,1]},
-  {txt:T=>`Card guide <b>${T.Rl.toFixed(1)} °C</b>`, at:()=>new THREE.Vector3(slotX(0), H + 0.6, D/2), steps:[1,2]},
-  {txt:T=>`Wedge lock <b>${((T.E + T.Rl)/2).toFixed(1)} °C</b>`, at:()=>parts.wedge[1][0].localToWorld(new THREE.Vector3(0.3, 5.9, -D/2 + 2)), steps:[2,3]},
-  {txt:T=>`Card edge <b>${T.E.toFixed(1)} °C</b>`, at:()=>hero.localToWorld(new THREE.Vector3(0, -5.4, D/2 - 1)), steps:[2]},
-  {txt:T=>`Frame <b>${T.F.toFixed(1)} °C</b>`, at:()=>parts.frame.localToWorld(new THREE.Vector3(-0.8, 5.3, -4)), steps:[3]},
-  {txt:T=>`Gap pad <b>${((T.C + T.F)/2).toFixed(1)} °C</b>`, at:()=>parts.pad.localToWorld(new THREE.Vector3(-0.43, fpgaY - 1.9, fpgaZ)), steps:[3]},
-  {txt:T=>`FPGA junction <b>${T.J.toFixed(1)} °C</b>`, at:()=>parts.fpga.localToWorld(new THREE.Vector3(-0.1, fpgaY + 2.2, fpgaZ)), steps:[3,4]},
-  {txt:T=>`Solder joint <b>${T.solder.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0, fpgaY - 2.4, fpgaZ + 1)), steps:[4]},
-  {txt:T=>`PCB <b>${T.P.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0.1, -3.5, -5)), steps:[3,4]}
+  {txt:T=>`TRP · baseplate foot <b>${T.TRP.toFixed(0)} °C</b>`, at:()=>new THREE.Vector3(W/2, 1, D/2), steps:[1,2]},
+  {txt:T=>`Card guide <b>${T.Rl.toFixed(1)} °C</b>`, at:()=>new THREE.Vector3(slotX(0), H + 0.6, D/2), steps:[2,3]},
+  {txt:T=>`Wedge lock <b>${((T.E + T.Rl)/2).toFixed(1)} °C</b>`, at:()=>parts.wedge[1][0].localToWorld(new THREE.Vector3(0.3, 5.9, -D/2 + 2)), steps:[3,4]},
+  {txt:T=>`Card edge <b>${T.E.toFixed(1)} °C</b>`, at:()=>hero.localToWorld(new THREE.Vector3(0, -5.4, D/2 - 1)), steps:[3]},
+  {txt:T=>`Frame <b>${T.F.toFixed(1)} °C</b>`, at:()=>parts.frame.localToWorld(new THREE.Vector3(-0.8, 5.3, -4)), steps:[4]},
+  {txt:T=>`Gap pad <b>${((T.C + T.F)/2).toFixed(1)} °C</b>`, at:()=>parts.pad.localToWorld(new THREE.Vector3(-0.43, fpgaY - 1.9, fpgaZ)), steps:[4]},
+  {txt:T=>`FPGA junction <b>${T.J.toFixed(1)} °C</b>`, at:()=>parts.fpga.localToWorld(new THREE.Vector3(-0.1, fpgaY + 2.2, fpgaZ)), steps:[4,5]},
+  {txt:T=>`Solder joint <b>${T.solder.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0, fpgaY - 2.4, fpgaZ + 1)), steps:[5]},
+  {txt:T=>`PCB <b>${T.P.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0.1, -3.5, -5)), steps:[4,5]}
 ];
 L.forEach(l => { l.el = document.createElement('div'); l.el.className = 'lb'; labelsEl.append(l.el); });
 function refreshLabelText() { L.forEach(l => { l.el.innerHTML = l.txt(TH.r.T); }); }
 
-let split = 0.5, mode = 'split';
+let split = 0.5, mode = 'split', shownSplit = 1;
 const divider = document.getElementById('divider');
-function setSplit(x) { split = Math.max(0, Math.min(1, x)); divider.style.left = (split * 100) + '%'; divider.setAttribute('aria-valuenow', Math.round(split * 100)); }
+function setSplit(x) { split = Math.max(0, Math.min(1, x)); divider.setAttribute('aria-valuenow', Math.round(split * 100)); }
 setSplit(0.5);
 let dragging = false;
 divider.addEventListener('pointerdown', e => { dragging = true; divider.setPointerCapture(e.pointerId); e.stopPropagation(); });
@@ -643,7 +711,7 @@ resize();
 
 TH.listeners.push((r, stepChanged) => { if (stepChanged) goStep(TH.step); else paint(); refreshLabelText(); });
 paint(); refreshLabelText(); goStep(0);
-if (!reduce) { camera.position.set(52, 36, 60); camAnim.from.p = camera.position.clone(); }
+if (!reduce) { camera.position.set(-420, 200, 460); camAnim.from.p = camera.position.clone(); camAnim.dur = 1600; }
 
 const ease = u => u < 0.5 ? 4*u*u*u : 1 - (-2*u + 2) ** 3 / 2;
 const v = new THREE.Vector3();
@@ -651,7 +719,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const tgt = S[TH.step], k = reduce ? 1 : 1 - Math.exp(-dt * 6.4);
-  for (const key of ['lid','lift','ex']) cur[key] += (tgt[key] - cur[key]) * k;
+  for (const key of ['sat','lid','lift','ex']) cur[key] += (tgt[key] - cur[key]) * k;
   applyParts();
   if (camAnim) {
     const u = camAnim.dur ? Math.min(1, (now - camAnim.t0) / camAnim.dur) : 1, e = ease(u);
@@ -660,7 +728,11 @@ function frame(now) {
     if (u >= 1) camAnim = null;
   }
   controls.update();
-  const w = viewer.clientWidth, h = viewer.clientHeight, sx = Math.round(split * w);
+  const want = TH.step === 0 ? 1 : split;
+  shownSplit = reduce ? want : shownSplit + (want - shownSplit) * k;
+  divider.style.left = (shownSplit * 100) + '%';
+  applySat();
+  const w = viewer.clientWidth, h = viewer.clientHeight, sx = Math.round(shownSplit * w);
   renderer.setScissorTest(true);
   renderer.setViewport(0, 0, w, h);
   const pr = renderer.getPixelRatio();
