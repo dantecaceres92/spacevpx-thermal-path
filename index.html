@@ -174,7 +174,7 @@ footer .wrap{padding-block:20px;color:var(--mute);font-size:14px;display:flex;ju
 </g>
 <g font-size="12" fill="#9b9b9b">
 <text x="120" y="80">R jc,top</text><text x="285" y="38">R pad + spread</text><text x="478" y="70">R frame · 2 edges ∥</text>
-<text x="70" y="186">R die→substrate</text><text x="282" y="222">R balls + vias</text><text x="470" y="192">R pcb + edge · 2 edges ∥</text>
+<text x="74" y="210">θjb (datasheet)</text><text x="300" y="222">R vias</text><text x="470" y="192">R pcb + edge · 2 edges ∥</text>
 <text x="626" y="112">R wedge</text><text x="622" y="150">2 edges ∥</text><text x="800" y="112">R wall</text>
 </g>
 <g id="netNodes"></g>
@@ -253,9 +253,7 @@ function solveThermal(inp) {
   R.pad = 0.0005 / (p.kPad * aFpga);
   R.spreadF = 0.10;
   R.frame = 0.10 / (4 * kAl * 0.003 * 0.16);
-  R.jBall = 1.2;
-  const nBalls = 1156, dBall = 0.0005, hBall = 0.0004;
-  R.balls = hBall / (kSolder * nBalls * Math.PI * dBall * dBall / 4);
+  R.jb = 1.25;  // θjb, junction to board (JEDEC): substrate + balls included
   const aVia = Math.PI / 4 * (0.0003 ** 2 - 0.00025 ** 2);
   const rVia = 0.0008 / (kCu * aVia);
   const rViaArr = p.nVias > 0 ? rVia / (p.nVias * p.viaEff) : Infinity;
@@ -276,7 +274,7 @@ function solveThermal(inp) {
     G[i][i] += g; G[j][j] += g; G[i][j] -= g; G[j][i] -= g;
   };
   link('J','C',R.jcTop); link('C','F',R.pad + R.spreadF); link('F','E',R.frame);
-  link('J','S',R.jBall); link('S','P',R.balls + R.vias); link('P','E',R.pcb + R.edge);
+  link('J','S',R.jb); link('S','P',R.vias); link('P','E',R.pcb + R.edge);
   link('E','Rl',R.wedge); link('TRP','Rl',R.wall);
   Q[idx.J] += p.qFpga; Q[idx.F] += p.qRest; Q[idx.Rl] += p.qOthers;
   const A = G.map((r, i) => r.concat([Q[i]]));
@@ -294,8 +292,8 @@ function solveThermal(inp) {
   N.forEach((k, i) => { T[k] = A[i][n] / A[i][i]; });
   T.TRP = p.trp; T.B = p.trp;
   const qTop = (T.J - T.C) / R.jcTop;
-  const qBot = (T.J - T.S) / R.jBall;
-  T.solder = T.S - qBot * R.balls / 2;
+  const qBot = (T.J - T.S) / R.jb;
+  T.solder = T.S;
   const limits = {solder:85, junction:110};
   return {p, R, T, qTop, qBot, qModule:p.qFpga + p.qRest, qTotal:p.qFpga + p.qRest + p.qOthers,
     margin:{solder:limits.solder - T.solder, junction:limits.junction - T.J}, limits};
@@ -314,11 +312,11 @@ const steps = [
   {t:'The unit', s:'Unit', rows:['TRP'], txt:r=>`A conduction-cooled SpaceVPX chassis bolted to the spacecraft panel. There is no air: every one of the ${f1(r.qTotal)} W has to leave by conduction through the baseplate. The TRP sits on the baseplate mounting foot and is held at an assumed hot-case 55 °C; the panel contact is on the spacecraft side of that boundary.`},
   {t:'Inside the box', s:'Box', rows:['Rl','TRP'], txt:r=>`Five 3U modules. Each card clamps its two long edges to card guides in the chassis with wedge locks, and the walls carry the heat down to the baseplate. The walls alone: ${f1(r.T.Rl - r.T.TRP)} K above the TRP before the heat even reaches a card.`},
   {t:'One module', s:'Module', rows:['E','Rl'], txt:r=>`This card dissipates ${f1(r.qModule)} W and its only exits are the two clamped edges. That makes the wedge-lock interface a usual bottleneck: ${f1(r.T.E - r.T.Rl)} K across it at ${f1(r.p.gWedge)} W/K per edge. Try the wedge-lock slider.`},
-  {t:'Exploded module', s:'Exploded', rows:['J','C','F','P','E'], txt:r=>`Two parallel paths leave the FPGA. Up through the lid and the gap pad into the aluminium frame: ${Math.round(r.qTop / r.p.qFpga * 100)}%. Down through the BGA balls and vias into the PCB copper planes and out at the card edges: ${Math.round(r.qBot / r.p.qFpga * 100)}%. The network sets the split.`},
+  {t:'Exploded module', s:'Exploded', rows:['J','C','F','P','E'], txt:r=>`Two parallel paths leave the FPGA. Up through the lid and the gap pad into the aluminium frame: ${Math.round(r.qTop / r.p.qFpga * 100)}%. Down through the package and balls (θjb) and the vias into the PCB copper planes and out at the card edges: ${Math.round(r.qBot / r.p.qFpga * 100)}%. The network sets the split.`},
   {t:'Margins', s:'Margins', rows:['solder','J'], txt:r=>{const lim = r.margin.solder < r.margin.junction ? 'the solder joint' : 'the junction'; return `The tightest limit here is ${lim}: solder at ${f1(r.T.solder)} °C against 85 °C, junction at ${f1(r.T.J)} °C against a derated 110 °C. The board-level FE result alone would not show this; it takes a component-level check.`;}}
 ];
 const rowsDef = [
-  ['J','FPGA junction'],['solder','Solder joint'],['P','PCB under FPGA'],['C','FPGA lid'],['F','Frame hot spot'],
+  ['J','FPGA junction'],['solder','Solder · board'],['P','PCB planes'],['C','FPGA lid'],['F','Frame hot spot'],
   ['E','Card edge'],['Rl','Card guide'],['TRP','Baseplate · TRP']
 ];
 $('chain').innerHTML = rowsDef.map(([k,n]) => `<div class="row" id="row_${k}"><span class="n">${n}</span><span class="bar"><i id="bar_${k}"></i></span><span class="v" id="val_${k}"></span></div>`).join('');
@@ -327,16 +325,16 @@ $('dots').innerHTML = steps.map((s,i) => `<button data-step="${i}" aria-pressed=
 const eqDefs = [
   ['Gap pad and solder layers','R = t / (k·A)', r=>`Gap pad: <b>${r.R.pad.toFixed(3)} K/W</b> (0.5 mm, ${f1(r.p.kPad)} W/m·K, 35×35 mm)`],
   ['Thermal vias','R_via = L / (k_Cu·π(D² − (D−2t)²)/4)', r=>`${r.p.nVias} vias × η 0.85 in parallel with FR-4: <b>${r.R.vias.toFixed(3)} K/W</b>`],
-  ['BGA balls','R = h / (k_SnPb·N·πd²/4)', r=>`1156 balls, Ø0.5 mm: <b>${r.R.balls.toFixed(3)} K/W</b>`],
+  ['Junction to board','θjb (JEDEC, datasheet)', r=>`<b>${r.R.jb.toFixed(2)} K/W</b>, substrate and balls included. Solder joint taken as the board temperature under the package.`],
   ['Frame and PCB to both edges','R = L / (4·k·t·w)', r=>`Frame: <b>${r.R.frame.toFixed(3)} K/W</b> · PCB planes (k_xy 30): <b>${r.R.pcb.toFixed(2)} K/W</b>`],
   ['Wedge locks','R = 1 / (2·G_WL)', r=>`Two card edges in parallel, ${f1(r.p.gWedge)} W/K each: <b>${r.R.wedge.toFixed(3)} K/W</b>. One edge alone would double the jump.`],
   ['Walls to baseplate','R = L / (k·A)', r=>`Two guide walls, 6 mm Al: <b>${r.R.wall.toFixed(3)} K/W</b>`],
-  ['Package','R_jc,top · R_die→substrate', r=>`<b>${r.R.jcTop.toFixed(2)}</b> and <b>${r.R.jBall.toFixed(2)} K/W</b>, lidded FCBGA class. Stops at the top of the balls (not θjb), so the balls are counted once.`],
+  ['Package, two-resistor model','θjc,top · θjb', r=>`<b>${r.R.jcTop.toFixed(2)}</b> to the lid and <b>${r.R.jb.toFixed(2)} K/W</b> to the board: typical lidded FCBGA values, from the datasheet in a real case.`],
   ['Solution','G·T = Q, T_TRP fixed', r=>`Energy check: ${f1((r.T.Rl - r.T.TRP) / r.R.wall)} W into the baseplate for ${f1(r.qTotal)} W in`]
 ];
 $('eqs').innerHTML = eqDefs.map((e,i) => `<div class="eq"><h3>${e[0]}</h3><code>${e[1]}</code><p id="eq${i}"></p></div>`).join('');
 
-const nodesSvg = [['J',60,130,'Junction'],['C',230,50,'FPGA lid'],['F',410,50,'Frame'],['S',230,200,'Solder'],['P',410,200,'PCB'],['E',575,125,'Card edge'],['Rl',740,125,'Guide'],['TRP',910,125,'TRP · base']];
+const nodesSvg = [['J',60,130,'Junction'],['C',230,50,'FPGA lid'],['F',410,50,'Frame'],['S',230,200,'Solder'],['P',410,200,'Planes'],['E',575,125,'Card edge'],['Rl',740,125,'Guide'],['TRP',910,125,'TRP · base']];
 $('netNodes').innerHTML = nodesSvg.map(([k,x,y,n]) => `<g><circle cx="${x}" cy="${y}" r="34" fill="#141414" stroke="${k==='TRP'?'#5cc8ff':'#3d3d3d'}" stroke-width="1.5" id="nc_${k}"/><text x="${x}" y="${y-4}" text-anchor="middle" font-size="12" fill="#9b9b9b">${n}</text><text x="${x}" y="${y+14}" text-anchor="middle" font-size="14" font-weight="600" id="nt_${k}"></text></g>`).join('');
 
 window.TH = {r:null, step:0, listeners:[]};
@@ -709,7 +707,7 @@ const L = [
   {txt:T=>`Gap pad <b>${((T.C + T.F)/2).toFixed(1)} °C</b>`, at:()=>parts.pad.localToWorld(new THREE.Vector3(-0.43, fpgaY - 1.9, fpgaZ)), steps:[4]},
   {txt:T=>`FPGA junction <b>${T.J.toFixed(1)} °C</b>`, at:()=>parts.fpga.localToWorld(new THREE.Vector3(-0.1, fpgaY + 2.2, fpgaZ)), steps:[4,5]},
   {txt:T=>`Solder joint <b>${T.solder.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0, fpgaY - 2.4, fpgaZ + 1)), steps:[5]},
-  {txt:T=>`PCB <b>${T.P.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0.1, -3.5, -5)), steps:[4,5]}
+  {txt:T=>`PCB planes <b>${T.P.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0.1, -3.5, -5)), steps:[4,5]}
 ];
 L.forEach(l => { l.el = document.createElement('div'); l.el.className = 'lb'; labelsEl.append(l.el); });
 function refreshLabelText() { L.forEach(l => { l.el.innerHTML = l.txt(TH.r.T); }); }

@@ -25,9 +25,7 @@ function solveThermal(inp) {
   R.spreadF = 0.10;                                  // spreading into frame (Song–Yovanovich type)
   R.frame = 0.10 / (4 * kAl * 0.003 * 0.16);         // centre to both edges, L/(4kA)
   // Bottom path (junction -> balls -> vias -> PCB planes -> card edge)
-  R.jBall = 1.2;                                     // junction to balls (package substrate)
-  const nBalls = 1156, dBall = 0.0005, hBall = 0.0004;
-  R.balls = hBall / (kSolder * nBalls * Math.PI * dBall * dBall / 4);
+  R.jb = 1.25;  // θjb, junction to board (JEDEC): substrate + balls included
   const aVia = Math.PI / 4 * (0.0003 ** 2 - 0.00025 ** 2);
   const rVia = 0.0008 / (kCu * aVia);                // half board thickness to inner planes
   const rViaArr = p.nVias > 0 ? rVia / (p.nVias * p.viaEff) : Infinity;
@@ -52,8 +50,8 @@ function solveThermal(inp) {
   link('J', 'C', R.jcTop);
   link('C', 'F', R.pad + R.spreadF);
   link('F', 'E', R.frame);
-  link('J', 'S', R.jBall);
-  link('S', 'P', R.balls + R.vias);
+  link('J', 'S', R.jb);
+  link('S', 'P', R.vias);
   link('P', 'E', R.pcb + R.edge);
   link('E', 'Rl', R.wedge);
   link('TRP', 'Rl', R.wall);  // TRP is on the baseplate foot
@@ -77,9 +75,9 @@ function solveThermal(inp) {
   N.forEach((k, i) => { T[k] = A[i][n] / A[i][i]; });
   T.TRP = p.trp; T.B = p.trp;
   const qTop = (T.J - T.C) / R.jcTop;
-  const qBot = (T.J - T.S) / R.jBall;
+  const qBot = (T.J - T.S) / R.jb;
   // Solder joint: the ball layer sits between S (top of balls) and P; report the hotter side
-  T.solder = T.S - qBot * R.balls / 2;
+  T.solder = T.S;
   const limits = { solder: 85, junction: 110 };
   return {
     p, R, T, qTop, qBot,
