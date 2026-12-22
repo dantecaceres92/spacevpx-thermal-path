@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thermal path of a SpaceVPX module</title>
-<meta name="Thermal-analysis" content="Interactive 3D exploded view of a conduction-cooled SpaceVPX avionics chassis with a split hardware/thermal view. Step through the unit, the open chassis, one module and the exploded module while a live nodal thermal network computes temperatures from the FPGA junction to the 55 °C TRP. Sliders change FPGA power, wedge-lock conductance, gap-pad conductivity and thermal vias to show solder-joint and junction margins.">
+<meta name="description" content="Thermal analysis: interactive 3D exploded view of a conduction-cooled SpaceVPX module with a live nodal thermal model, from the FPGA junction to the TRP.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -162,21 +162,25 @@ footer .wrap{padding-block:20px;color:var(--mute);font-size:14px;display:flex;ju
 </style>
 <section class="wrap model">
 <h2>The model behind the numbers</h2>
-<p>Seven unknown nodes, one fixed boundary: the TRP on the baseplate. Each link is a thermal resistance; the solver assembles the conductance matrix and solves <b>G·T = Q</b> with the TRP as a fixed temperature. The split between the two FPGA paths comes out of the solution, it is not assumed.</p>
+<p>Seven unknown nodes, one fixed boundary: the TRP on the baseplate. Orange arrows are heat inputs: shared links (card edge, wedge locks, walls) carry the power of the whole board or the whole box, local links only the FPGA's. Each link is a thermal resistance; the solver assembles the conductance matrix and solves <b>G·T = Q</b> with the TRP as a fixed temperature. The split between the two FPGA paths comes out of the solution, it is not assumed.</p>
 <div class="net">
-<svg viewBox="0 0 1000 250" role="img" aria-label="Thermal network: junction to frame through the lid and gap pad, junction to PCB through the balls and vias, both to the card edge, then wedge lock and chassis wall to the TRP on the baseplate">
-<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6e6e6e"/></marker></defs>
+<svg viewBox="0 0 1000 315" role="img" aria-label="Thermal network: junction to frame through the lid and gap pad, junction to PCB through the balls and vias, both to the card edge, then wedge lock and chassis wall to the TRP on the baseplate">
+<defs><marker id="aq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff6a2b"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6e6e6e"/></marker></defs>
+<g transform="translate(0,52)">
 <g stroke="#6e6e6e" stroke-width="1.5" fill="none" marker-end="url(#ar)">
 <path d="M95,125 L195,58"/><path d="M265,50 L375,50"/><path d="M445,58 L540,118"/>
 <path d="M95,135 L195,192"/><path d="M265,200 L375,200"/><path d="M445,192 L540,132"/>
 <path d="M610,125 L703,125"/><path d="M775,125 L873,125"/>
 </g>
 <g font-size="12" fill="#9b9b9b">
-<text x="120" y="80">R jc,top</text><text x="285" y="38">R pad + spread</text><text x="490" y="74">R frame</text>
-<text x="110" y="180">R j-ball</text><text x="282" y="222">R balls + vias</text><text x="480" y="188">R pcb + edge</text>
-<text x="630" y="112">R wedge</text><text x="800" y="112">R wall</text>
+<text x="120" y="80">R jc,top</text><text x="285" y="38">R pad + spread</text><text x="478" y="70">R frame · 2 edges ∥</text>
+<text x="70" y="186">R die→substrate</text><text x="282" y="222">R balls + vias</text><text x="470" y="192">R pcb + edge · 2 edges ∥</text>
+<text x="626" y="112">R wedge</text><text x="622" y="150">2 edges ∥</text><text x="800" y="112">R wall</text>
 </g>
 <g id="netNodes"></g>
+<g stroke="#ff6a2b" stroke-width="1.5" fill="none" marker-end="url(#aq)"><path d="M60,228 L60,168"/><path d="M410,-30 L410,12"/><path d="M740,52 L740,87"/></g>
+<g font-size="12"><text x="60" y="244" text-anchor="middle" id="q_J" style="fill:#ff6a2b"></text><text x="410" y="-36" text-anchor="middle" id="q_F" style="fill:#ff6a2b"></text><text x="740" y="44" text-anchor="middle" id="q_R" style="fill:#ff6a2b"></text></g>
+</g>
 </svg>
 </div>
 <div class="eqs" id="eqs"></div>
@@ -325,9 +329,9 @@ const eqDefs = [
   ['Thermal vias','R_via = L / (k_Cu·π(D² − (D−2t)²)/4)', r=>`${r.p.nVias} vias × η 0.85 in parallel with FR-4: <b>${r.R.vias.toFixed(3)} K/W</b>`],
   ['BGA balls','R = h / (k_SnPb·N·πd²/4)', r=>`1156 balls, Ø0.5 mm: <b>${r.R.balls.toFixed(3)} K/W</b>`],
   ['Frame and PCB to both edges','R = L / (4·k·t·w)', r=>`Frame: <b>${r.R.frame.toFixed(3)} K/W</b> · PCB planes (k_xy 30): <b>${r.R.pcb.toFixed(2)} K/W</b>`],
-  ['Wedge locks','R = 1 / (2·G_WL)', r=>`Two edges at ${f1(r.p.gWedge)} W/K: <b>${r.R.wedge.toFixed(3)} K/W</b>`],
+  ['Wedge locks','R = 1 / (2·G_WL)', r=>`Two card edges in parallel, ${f1(r.p.gWedge)} W/K each: <b>${r.R.wedge.toFixed(3)} K/W</b>. One edge alone would double the jump.`],
   ['Walls to baseplate','R = L / (k·A)', r=>`Two guide walls, 6 mm Al: <b>${r.R.wall.toFixed(3)} K/W</b>`],
-  ['Package','R_jc,top · R_j-ball (datasheet type)', r=>`<b>${r.R.jcTop.toFixed(2)}</b> and <b>${r.R.jBall.toFixed(2)} K/W</b>, lidded FCBGA class`],
+  ['Package','R_jc,top · R_die→substrate', r=>`<b>${r.R.jcTop.toFixed(2)}</b> and <b>${r.R.jBall.toFixed(2)} K/W</b>, lidded FCBGA class. Stops at the top of the balls (not θjb), so the balls are counted once.`],
   ['Solution','G·T = Q, T_TRP fixed', r=>`Energy check: ${f1((r.T.Rl - r.T.TRP) / r.R.wall)} W into the baseplate for ${f1(r.qTotal)} W in`]
 ];
 $('eqs').innerHTML = eqDefs.map((e,i) => `<div class="eq"><h3>${e[0]}</h3><code>${e[1]}</code><p id="eq${i}"></p></div>`).join('');
@@ -370,6 +374,7 @@ function update() {
   $('sTopT').textContent = `Up · lid → pad → frame ${Math.round(pt)}%`;
   $('sBotT').textContent = `Down · balls → PCB ${Math.round(100 - pt)}%`;
   eqDefs.forEach((e,i) => { $('eq'+i).innerHTML = e[2](r); });
+  $('q_J').textContent = `+${r.p.qFpga} W FPGA`; $('q_F').textContent = `+${r.p.qRest} W rest of the board`; $('q_R').textContent = `+${r.p.qOthers} W other four modules`;
   nodesSvg.forEach(([k]) => { const t = k === 'S' ? r.T.solder : r.T[k]; $('nt_'+k).textContent = f1(t) + ' °C'; $('nc_'+k).setAttribute('stroke', `rgb(${colorFor(t)})`); });
   renderStepText();
   TH.listeners.forEach(fn => fn(r));
@@ -810,6 +815,5 @@ requestAnimationFrame(frame);
 window.__three = {renderer, camera, controls};
 }
 </script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
