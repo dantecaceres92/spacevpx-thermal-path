@@ -206,6 +206,71 @@
       </div>
     </section>
 
+    <!-- Board designer: 2D board map and component margins -->
+    <section class="wrap board" id="board">
+      <h2>Board designer: where does each part run hot?</h2>
+      <p class="board-intro">
+        A 2D model of the same 3U card: the PCB and the aluminium frame on a 2.5 mm grid, clamped at both
+        wedge-lock edges, tied together at the standoffs and under the gap pad. Drag a component and the board map,
+        its solder joint and its junction update as you move it. Each part uses the path of its mounting type:
+        θjb for BGAs, θjc plus solder and vias for exposed pads (via efficiency drops with distance to the pad),
+        the leads in parallel for gull-wing parts. The card-edge temperature comes from the box model above.
+      </p>
+
+      <div class="board-tools">
+        <div class="board-add" role="group" aria-label="Add a component">
+          <button type="button" class="small" data-add="pol">+ POL · QFN</button>
+          <button type="button" class="small" data-add="ddr">+ DDR · BGA</button>
+          <button type="button" class="small" data-add="ldo">+ LDO</button>
+          <button type="button" class="small" data-add="drv">+ Driver · SOIC</button>
+        </div>
+        <div class="board-add" role="group" aria-label="Layer shown">
+          <button type="button" class="small" data-layer="pcb" aria-pressed="true">PCB</button>
+          <button type="button" class="small" data-layer="frame" aria-pressed="false">Frame</button>
+          <button type="button" class="small" id="boardReset">Reset layout</button>
+        </div>
+      </div>
+
+      <div class="board-grid">
+        <div class="board-card">
+          <div class="board-canvas-wrap">
+            <canvas id="boardCanvas" tabindex="0"
+                    aria-label="Top view of the board with its temperature map; drag components, or select one and use the arrow keys to move it"></canvas>
+            <div class="board-tip" id="boardTip" hidden></div>
+          </div>
+          <div class="board-legend">
+            <span>Drag a part · arrows move the selected one · ○ standoffs</span>
+            <span class="board-scale"><i></i> 55–95 °C</span>
+          </div>
+          <p class="board-summary" id="boardSummary" aria-live="polite"></p>
+        </div>
+
+        <div class="board-card">
+          <div class="board-table-wrap">
+            <table class="board-table">
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th>Mount</th>
+                  <th>W</th>
+                  <th>Solder °C</th>
+                  <th>Margin K</th>
+                  <th>Tj °C</th>
+                  <th>Margin K</th>
+                </tr>
+              </thead>
+              <tbody id="boardRows"></tbody>
+            </table>
+          </div>
+          <div class="board-export">
+            <button type="button" class="small" id="boardCopy">Copy CSV</button>
+            <button type="button" class="small" id="boardDownload">Download CSV</button>
+          </div>
+          <div class="board-details" id="boardDetails"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Model explanation -->
     <section class="wrap model">
       <h2>The model behind the numbers</h2>
@@ -307,6 +372,8 @@
     <script src="js/thermal-model.js" defer></script>
     <script src="js/ui.js" defer></script>
     <script src="js/uncertainty.js" defer></script>
+    <script src="js/board-model.js" defer></script>
+    <script src="js/board.js" defer></script>
     <script type="module" src="js/scene.js"></script>
   </body>
 </html>

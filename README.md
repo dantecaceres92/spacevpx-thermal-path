@@ -11,6 +11,8 @@ in the browser (7 nodes, TRP fixed at 55 °C on the baseplate).
     js/thermal-model.js    nodal solver (G·T = Q), also runs in Node
     js/ui.js               steps, thermal panel, network diagram, controls, full screen
     js/uncertainty.js      sensitivity (tornado) and Monte Carlo of the solder and junction margins
+    js/board-model.js      2D board model: PCB and frame on a 2.5 mm grid, component mounting paths
+    js/board.js            board designer: drag components, live temperature map and margin table
     js/scene.js            3D scene: chassis, exploded module, split view, camera path
     js/satellite.js        spacecraft model with procedural textures
     js/background.js       space and Earth background shader
