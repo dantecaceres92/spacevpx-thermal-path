@@ -1115,6 +1115,15 @@ button.small {
   color: var(--mute);
 }
 
+.adv-verdict {
+  color: #d0d0d0;
+}
+
+.adv-verdict b {
+  color: var(--hot);
+  font-weight: 600;
+}
+
 /* ---------- Model section ---------- */
 .model {
   padding: 48px 0 24px;

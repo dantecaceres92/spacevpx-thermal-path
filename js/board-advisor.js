@@ -76,6 +76,16 @@
         const y = part.y + dy;
         if (fits(list, part, x, y)) spots.push([x, y]);
       }
+      if (spots.length < 3) {
+        const grid = [];
+        for (let y = part.h / 2 + 3; y <= BOARD.height - part.h / 2 - 3; y += 7.5) {
+          for (let x = part.w / 2 + 3; x <= BOARD.length - part.w / 2 - 3; x += 7.5) {
+            if (fits(list, part, x, y)) grid.push([x, y]);
+          }
+        }
+        grid.sort((a, b) => Math.hypot(b[0] - part.x, b[1] - part.y) - Math.hypot(a[0] - part.x, a[1] - part.y));
+        spots.push(...grid.slice(0, 3 - spots.length));
+      }
       if (spots.length) {
         const twinId = BD.nextId(part.type);
         spots.slice(0, 3).forEach(([x, y], k) => {
@@ -248,28 +258,48 @@
     $('advStatus').textContent = 'Building the best combination…';
     await pause();
     const deficit = sol => sol.results.reduce((sum, r) => sum + Math.min(0, r.marginSolder, r.marginJunction), 0);
-    let current = { layout: list, opts, sol: base };
-    const steps = [];
+    const history = [{ layout: list, opts, sol: base, step: null }];
+    let current = history[0];
     for (let k = 0; k < 10 && current.sol.worstMargin < 0; k++) {
       const over = current.sol.results.filter(r => Math.min(r.marginSolder, r.marginJunction) < 0);
       let pick = null;
       for (const r of over) {
         const p = current.layout.find(c => c.id === r.id);
         const spot = p.id === part.id ? best : null;
-        const opts2 = evaluateAll(current.layout, current.opts, p, spot, current.sol, partMargin(current.sol, p.id));
-        for (const o of opts2) {
+        const found = evaluateAll(current.layout, current.opts, p, spot, current.sol, partMargin(current.sol, p.id));
+        for (const o of found) {
           o.score = deficit(o.sol);
           if (p.id !== part.id && !o.boardLevel) o.label = `${p.id}: ${o.label.charAt(0).toLowerCase()}${o.label.slice(1)}`;
           if (!pick || o.score > pick.score + 1e-6 || (Math.abs(o.score - pick.score) < 1e-6 && o.boardWorst > pick.boardWorst)) pick = o;
         }
         await pause();
       }
-      if (!pick || pick.score <= deficit(current.sol) + 0.05) break;
-      steps.push({ label: pick.label, boardWorst: pick.boardWorst, partMargin: pick.partMargin });
-      current = { layout: pick.layout, opts: pick.opts, sol: pick.sol };
+      const now = deficit(current.sol);
+      if (!pick || pick.score <= now + Math.max(1, 0.03 * Math.abs(now))) break;
+      current = { layout: pick.layout, opts: pick.opts, sol: pick.sol, step: { label: pick.label, boardWorst: pick.boardWorst } };
+      history.push(current);
     }
 
-    lastRun = { version: startVersion, partId: part.id, measures, combo: current, steps, allow, baseMargin, baseWorst: base.worstMargin };
+    // Keep the steps up to the first one that reaches the best worst margin:
+    // later steps would only shuffle small deficits without helping the board.
+    let bestIndex = 0;
+    history.forEach((h, i) => { if (h.sol.worstMargin > history[bestIndex].sol.worstMargin + 0.2) bestIndex = i; });
+    current = history[bestIndex];
+    const steps = history.slice(1, bestIndex + 1).map(h => h.step);
+
+    // If the board is still over its limits, say how much power the limiting part must lose
+    let verdict = null;
+    if (current.sol.worstMargin < 0) {
+      $('advStatus').textContent = 'Checking how much power the limiting part must lose…';
+      await pause();
+      const worst = current.sol.results.reduce((a, b) =>
+        (Math.min(b.marginSolder, b.marginJunction) < Math.min(a.marginSolder, a.marginJunction) ? b : a));
+      const limiting = current.layout.find(c => c.id === worst.id);
+      const allowed = allowablePower(current.layout, current.opts, limiting);
+      verdict = { id: limiting.id, power: limiting.power, allowed: allowed.value };
+    }
+
+    lastRun = { version: startVersion, partId: part.id, measures, combo: current, steps, allow, verdict, baseMargin, baseWorst: base.worstMargin };
     render(part);
     busy = false;
   }
@@ -297,13 +327,19 @@
     if (run.baseWorst >= 0) {
       combo.innerHTML = `<p>The whole board is already within its limits (worst margin ${f1(run.baseWorst)} K).</p>`;
     } else if (!run.steps.length) {
-      combo.innerHTML = '<p>No combination of these measures improves the board: the part needs less power or another package.</p>';
+      combo.innerHTML = run.verdict
+        ? `<p>No combination of these measures improves the board. ${run.verdict.id} must dissipate at most <b>${f1(run.verdict.allowed)} W</b> (now ${f1(run.verdict.power)} W).</p>`
+        : '<p>No combination of these measures improves the board: the part needs less power or another package.</p>';
     } else {
       const ok = run.combo.sol.worstMargin >= 0;
+      const verdict = run.verdict
+        ? `<p class="adv-verdict">Layout and mechanical measures are not enough: even with them, ${run.verdict.id} must dissipate at most <b>${f1(run.verdict.allowed)} W</b> (now ${f1(run.verdict.power)} W). It needs a more efficient part, its load split across boards, or a different cooling concept.</p>`
+        : '';
       combo.innerHTML = `
         <p><b>${ok ? 'Best combination: the whole board within limits' : 'Best combination found, still over the limit'}</b></p>
         <ol>${run.steps.map(s => `<li>${s.label} <span>→ board worst ${f1(s.boardWorst)} K</span></li>`).join('')}</ol>
-        <button type="button" class="small" id="advApplyCombo">Apply all</button>`;
+        ${verdict}
+        <button type="button" class="small" id="advApplyCombo">Apply all ${run.steps.length} steps</button>`;
       $('advApplyCombo').addEventListener('click', () => {
         lastRun = null;
         $('advTable').hidden = true;
