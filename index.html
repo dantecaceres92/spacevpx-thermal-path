@@ -1,817 +1,253 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thermal path of a SpaceVPX module</title>
-<meta name="description" content="Thermal analysis: interactive 3D exploded view of a conduction-cooled SpaceVPX module with a live nodal thermal model, from the FPGA junction to the TRP.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:dark;--bg:#0a0a0a;--bg2:#141414;--line:#2a2a2a;--ink:#ededed;--mute:#9b9b9b;--hot:#ff6a2b;--cool:#5cc8ff;--ok:#3ddc97;--warn:#ffb020;--bad:#ff4d5e;--r:12px}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.08;margin:0}
-a{color:var(--cool)}
-button{font:inherit;color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
-button:hover{border-color:#3d3d3d}button:focus-visible,input:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
-button[aria-pressed=true]{background:#222222;border-color:var(--cool)}
-.wrap{max-width:1320px;margin:0 auto;padding:0 20px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Thermal path of a SpaceVPX module</title>
+    <meta name="description" content="Thermal analysis: interactive 3D exploded view of a conduction-cooled SpaceVPX module with a live nodal thermal model, from the FPGA junction to the TRP.">
 
-<style>
-header{border-bottom:1px solid var(--line)}
-header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-block:14px}
-header b{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600}
-header span{color:var(--mute);font-size:14px}
-.intro{padding:28px 0 18px}
-.intro h1{font-size:clamp(30px,4.2vw,48px);max-width:22ch}
-.intro p{color:var(--mute);max-width:70ch;margin:12px 0 0}
-</style>
-<header><div class="wrap"><div><b>Dante Cáceres</b> <span>· Satellite thermal engineer · CFD</span></div><span>Interactive first-order thermal model</span></div></header>
-<section class="intro wrap">
-<h1>Following the heat out of a SpaceVPX module</h1>
-<p>A first-order nodal model of a conduction-cooled 3U card, solved live in your browser: from the FPGA junction, through two parallel paths, the wedge locks and the chassis walls, down to a 55&nbsp;°C TRP. Drag the divider to compare the hardware with its thermal map.</p>
-</section>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+    <link rel="stylesheet" href="css/style.css">
 
-<style>
-.stage{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
-@media(max-width:960px){.stage{grid-template-columns:minmax(0,1fr)}}
-.viewer{position:relative;height:min(68vh,640px);min-height:420px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#000;touch-action:none}
-.viewer canvas{display:block;width:100%;height:100%}
-#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px}
-.divider{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);transform:translateX(-1px);cursor:ew-resize}
-.divider span{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:var(--ink);color:#0a0a0a;display:grid;place-items:center;font-size:15px;font-weight:600;box-shadow:0 0 0 4px rgba(10,10,10,.6)}
-.tag{position:absolute;top:12px;font-size:12px;letter-spacing:.02em;padding:5px 10px;border-radius:999px;background:rgba(10,10,10,.78);border:1px solid var(--line)}
-.views{position:absolute;right:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap}
-.views button{padding:6px 12px;min-height:36px;font-size:13px;background:rgba(20,20,20,.88)}
-.legend{position:absolute;left:12px;bottom:14px;font-size:12px;color:var(--mute);background:rgba(10,10,10,.78);padding:8px 10px;border-radius:10px;border:1px solid var(--line)}
-.legend i{display:block;width:160px;height:8px;border-radius:4px;margin:5px 0 3px;background:linear-gradient(90deg,#2b2f8f,#3f7df0,#22c7d9,#3be07a,#d8e23a,#ff8a22,#e5261b)}
-.legend div{display:flex;justify-content:space-between}
-#labels{position:absolute;inset:0;pointer-events:none}
-.lb{position:absolute;transform:translate(-50%,-100%);font-size:12px;white-space:nowrap;padding:4px 8px;border-radius:8px;background:rgba(10,10,10,.85);border:1px solid var(--line);transition:opacity .3s}
-.lb b{font-weight:600;color:var(--hot)}
-.steps{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
-.dots{display:flex;gap:6px;flex:1;flex-wrap:wrap}
-.dots button{padding:6px 12px;min-height:36px;font-size:13px}
-.cap{position:absolute;top:12px;left:50%;transform:translateX(-50%);font:600 15px "Space Grotesk",Inter,sans-serif;padding:6px 14px;border-radius:999px;background:rgba(10,10,10,.78);border:1px solid var(--line);white-space:nowrap;pointer-events:none}
-#lost{position:absolute;inset:0;display:grid;place-content:center;gap:12px;text-align:center;padding:20px;background:rgba(0,0,0,.85);color:var(--ink)}#lost p{margin:0}
-#loading{padding:20px;text-align:center}
-#stageL:fullscreen,#stageL.max{background:#000;padding:12px;display:flex;flex-direction:column}
-#stageL.max{position:fixed;inset:0;z-index:50}
-#stageL:fullscreen .viewer,#stageL.max .viewer{flex:1;height:auto;min-height:0}
-#stageL:fullscreen .cap,#stageL.max .cap{font-size:20px}
-@media(max-width:700px){.cap,.legend{display:none}.steps{flex-wrap:nowrap}.dots{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.dots button{flex:none}.views button{font-size:12px;padding:5px 10px;min-height:34px}#play{padding:10px 12px}}
-.tag,.legend,.divider{transition:opacity .4s}.sat .tag,.sat .legend,.sat .divider{opacity:0;pointer-events:none}
-</style>
-<section class="wrap stage">
-<div id="stageL">
-<div class="viewer" id="viewer">
-<div id="loading">Loading 3D model…</div>
-<div class="cap" id="cap" aria-hidden="true"></div>
-<div id="labels" aria-hidden="true"></div>
-<span class="tag" style="left:12px">Hardware</span>
-<span class="tag" style="right:12px">Thermal · steady state, hot case</span>
-<div class="divider" id="divider" role="slider" tabindex="0" aria-label="Hardware / thermal divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span aria-hidden="true">⇆</span></div>
-<div class="legend"><div>Temperature, °C</div><i></i><div><span>55</span><span>75</span><span>95+</span></div></div>
-<div class="views" role="group" aria-label="View">
-<button data-view="hw" aria-pressed="false">Hardware</button><button data-view="split" aria-pressed="true">Split</button><button data-view="th" aria-pressed="false">Thermal</button><button id="fs" type="button">⤢ Full screen</button>
-</div>
-</div>
-<div class="steps">
-<button id="prev" aria-label="Previous step">←</button>
-<div class="dots" id="dots"></div>
-<button id="next" aria-label="Next step">→</button>
-<button id="play" aria-pressed="false">Autoplay</button>
-</div>
-</div>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
 
-<style>
-.panel{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);padding:18px}
-.kicker{font-size:13px;color:var(--hot)}
-.panel h2{font-size:26px;margin:4px 0 8px}
-#stepText{color:#d0d0d0;margin:0 0 14px;min-height:6.2em}
-.chain{display:grid;gap:5px;margin:0 0 14px}
-.row{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-size:14px;padding:3px 6px;border-radius:8px;transition:background .3s}
-.row.on{background:#222222}
-.row .n{color:var(--mute)}.row.on .n{color:var(--ink)}
-.bar{height:8px;border-radius:4px;background:#1d1d1d;overflow:hidden}.bar i{display:block;height:100%;border-radius:4px}
-.row .v{text-align:right;font-variant-numeric:tabular-nums}
-.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
-.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.card small{color:var(--mute);font-size:13px;display:block}
-.card b{font-family:"Space Grotesk",Inter,sans-serif;font-size:26px;font-weight:600;display:block;line-height:1.2}
-.card em{font-style:normal;font-size:13px}
-.split{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 4px}
-.split i{display:block;height:100%}
-.splitlb{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:14px}
-.ctl{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}
-.ctl label{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
-.ctl output{color:var(--ink);font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;accent-color:var(--hot);height:28px;margin:0}
-.note{font-size:13px;color:var(--mute);margin:10px 0 0}
-</style>
-<aside class="panel">
-<div class="kicker" id="kicker">Step 1 of 5</div>
-<h2 id="stepTitle">The unit</h2>
-<p id="stepText" aria-live="polite"></p>
-<div class="chain" id="chain"></div>
-<div class="cards">
-<div class="card"><small>Solder joint · limit 85 °C</small><b id="mSolder">–</b><em id="mSolderTxt"></em></div>
-<div class="card"><small>FPGA junction · derated limit 110 °C</small><b id="mJ">–</b><em id="mJTxt"></em></div>
-</div>
-<small style="color:var(--mute);font-size:13px">FPGA heat split</small>
-<div class="split"><i id="sTop" style="background:var(--hot)"></i><i id="sBot" style="background:var(--cool)"></i></div>
-<div class="splitlb"><span id="sTopT">Up: lid → gap pad → frame</span><span id="sBotT">Down: balls → vias → PCB</span></div>
-<form class="ctl" id="ctl" onsubmit="return false">
-<div><label for="qFpga">FPGA power <output id="o_qFpga"></output></label><input id="qFpga" type="range" min="5" max="30" step="1" value="18"></div>
-<div><label for="qRest">Rest of this module <output id="o_qRest"></output></label><input id="qRest" type="range" min="0" max="15" step="1" value="6"></div>
-<div><label for="qOthers">Other four modules <output id="o_qOthers"></output></label><input id="qOthers" type="range" min="0" max="100" step="5" value="40"></div>
-<div><label for="gWedge">Wedge-lock conductance, per edge <output id="o_gWedge"></output></label><input id="gWedge" type="range" min="0.5" max="6" step="0.1" value="3"></div>
-<div><label for="kPad">Gap-pad conductivity <output id="o_kPad"></output></label><input id="kPad" type="range" min="0.5" max="8" step="0.1" value="1.5"></div>
-<div><label for="nVias">Thermal vias under the BGA <output id="o_nVias"></output></label><input id="nVias" type="range" min="0" max="400" step="10" value="200"></div>
-<button type="button" id="reset">Reset inputs</button>
-</form>
-<p class="note">Illustrative generic inputs from public literature.</p>
-</aside>
-</section>
+  <body>
+    <!-- Header -->
+    <header>
+      <div class="wrap">
+        <div>
+          <b>Dante Cáceres</b>
+          <span>· Satellite thermal engineer · CFD</span>
+        </div>
+        <span>Interactive first-order thermal model</span>
+      </div>
+    </header>
 
-<style>
-.model{padding:48px 0 24px}
-.model h2{font-size:clamp(26px,3vw,36px);max-width:26ch}
-.model>p{color:var(--mute);max-width:72ch}
-.net{margin:22px 0;border:1px solid var(--line);border-radius:var(--r);background:var(--bg2);padding:10px;overflow-x:auto}
-.net svg{display:block;width:100%;min-width:720px;height:auto}
-.net text{font-family:Inter,sans-serif;fill:var(--ink)}
-.eqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
-.eq{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg2)}
-.eq h3{font-size:16px;margin-bottom:6px}
-.eq code{display:block;font:14px/1.5 ui-monospace,Menlo,monospace;color:#ffd2bd;margin-bottom:6px}
-.eq p{margin:0;font-size:14px;color:var(--mute)}
-.eq p b{color:var(--ink);font-weight:500}
-.lims{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-top:28px}
-.lims h3{font-size:18px;margin-bottom:8px}
-.lims ul{margin:0;padding-left:18px;color:#d0d0d0;font-size:15px}
-.lims li{margin-bottom:6px}
-footer{border-top:1px solid var(--line);margin-top:40px}
-footer .wrap{padding-block:20px;color:var(--mute);font-size:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-</style>
-<section class="wrap model">
-<h2>The model behind the numbers</h2>
-<p>Seven unknown nodes, one fixed boundary: the TRP on the baseplate. Orange arrows are heat inputs: shared links (card edge, wedge locks, walls) carry the power of the whole board or the whole box, local links only the FPGA's. Each link is a thermal resistance; the solver assembles the conductance matrix and solves <b>G·T = Q</b> with the TRP as a fixed temperature. The split between the two FPGA paths comes out of the solution, it is not assumed.</p>
-<div class="net">
-<svg viewBox="0 0 1000 315" role="img" aria-label="Thermal network: junction to frame through the lid and gap pad, junction to PCB through the balls and vias, both to the card edge, then wedge lock and chassis wall to the TRP on the baseplate">
-<defs><marker id="aq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff6a2b"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#6e6e6e"/></marker></defs>
-<g transform="translate(0,52)">
-<g stroke="#6e6e6e" stroke-width="1.5" fill="none" marker-end="url(#ar)">
-<path d="M95,125 L195,58"/><path d="M265,50 L375,50"/><path d="M445,58 L540,118"/>
-<path d="M95,135 L195,192"/><path d="M265,200 L375,200"/><path d="M445,192 L540,132"/>
-<path d="M610,125 L703,125"/><path d="M775,125 L873,125"/>
-</g>
-<g font-size="12" fill="#9b9b9b">
-<text x="120" y="80">R jc,top</text><text x="285" y="38">R pad + spread</text><text x="478" y="70">R frame · 2 edges ∥</text>
-<text x="74" y="210">θjb (datasheet)</text><text x="300" y="222">R vias</text><text x="470" y="192">R pcb + edge · 2 edges ∥</text>
-<text x="626" y="112">R wedge</text><text x="622" y="150">2 edges ∥</text><text x="800" y="112">R wall</text>
-</g>
-<g id="netNodes"></g>
-<g stroke="#ff6a2b" stroke-width="1.5" fill="none" marker-end="url(#aq)"><path d="M60,228 L60,168"/><path d="M410,-30 L410,12"/><path d="M740,52 L740,87"/></g>
-<g font-size="12"><text x="60" y="244" text-anchor="middle" id="q_J" style="fill:#ff6a2b"></text><text x="410" y="-36" text-anchor="middle" id="q_F" style="fill:#ff6a2b"></text><text x="740" y="44" text-anchor="middle" id="q_R" style="fill:#ff6a2b"></text></g>
-</g>
-</svg>
-</div>
-<div class="eqs" id="eqs"></div>
-<div class="lims">
-<div><h3>What it is good for</h3><ul>
-<li>Sizing before the FE model exists: which interface eats the budget.</li>
-<li>Fast trade studies: gap pad grade, via count, wedge-lock torque, power modes.</li>
-<li>Component-level checks the FE board model usually doesn't report: solder-joint and derated junction margins.</li>
-</ul></div>
-<div><h3>What it is not</h3><ul>
-<li>One-dimensional links with lumped spreading: no 2D board map, no transients.</li>
-<li>Radiation inside the box is neglected (conservative for a conduction-cooled unit).</li>
-<li>Inputs are generic: the next step is correlating against an Ansys model and TVAC data.</li>
-</ul></div>
-</div>
-</section>
-<footer><div class="wrap"><span>Dante Cáceres · Aeronautical engineer · 4 years satellite thermal, 3+ years CFD</span><span>Model and 3D built for discussion purposes · generic geometry, not a real product</span></div></footer>
+    <!-- Intro -->
+    <section class="intro wrap">
+      <h1>Following the heat out of a SpaceVPX module</h1>
+      <p>
+        A first-order nodal model of a conduction-cooled 3U card, solved live in your browser:
+        from the FPGA junction, through two parallel paths, the wedge locks and the chassis walls,
+        down to a 55&nbsp;°C TRP. Drag the divider to compare the hardware with its thermal map.
+      </p>
+    </section>
 
-<script type="x-shader/x-fragment" id="earthFrag">
-precision highp float;
-uniform float uTime; uniform vec2 uRes; uniform float uDim;
-float h3(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
- return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
-            mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm(vec3 p){float a=0.5,s=0.0;for(int i=0;i<5;i++){s+=a*n3(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
-mat3 rx(float a){float c=cos(a),s=sin(a);return mat3(1,0,0,0,c,s,0,-s,c);}
-mat3 ry(float a){float c=cos(a),s=sin(a);return mat3(c,0,-s,0,1,0,s,0,c);}
-void main(){
- vec2 uv=(gl_FragCoord.xy-0.5*uRes)/uRes.y;
- vec3 rd=normalize(rx(-0.32)*vec3(uv,-1.5));
- vec3 C=vec3(0.0,-6.35,-3.0); float R=6.0;
- vec3 L=normalize(vec3(0.5,0.7,0.6));
- float b=dot(rd,C), c=dot(C,C)-R*R, disc=b*b-c;
- vec3 col=vec3(0.0);
- float st=h3(vec3(floor(gl_FragCoord.xy/1.5),3.0));
- if(st>0.9965) col+=vec3(0.75+0.25*sin(uTime*2.0+st*80.0));
- float closest=length(cross(rd,C))-R;
- if(disc>0.0){
-  float t=b-sqrt(disc); vec3 p=rd*t; vec3 n=normalize(p-C);
-  vec3 q=ry(uTime*0.012)*n;
-  float land=smoothstep(0.52,0.6,fbm(q*2.2));
-  vec3 ocean=mix(vec3(0.03,0.10,0.22),vec3(0.06,0.20,0.36),fbm(q*8.0));
-  vec3 ground=mix(vec3(0.35,0.31,0.24),vec3(0.24,0.28,0.17),fbm(q*9.0));
-  vec3 surf=mix(ocean,ground,land);
-  vec3 qc=ry(uTime*0.02)*n;
-  float cl=smoothstep(0.45,0.75,fbm(qc*4.0+vec3(0.0,uTime*0.01,0.0)));
-  cl=max(cl,0.6*smoothstep(0.55,0.8,fbm(qc*11.0)));
-  surf=mix(surf,vec3(0.92,0.93,0.95),cl);
-  float dif=clamp(dot(n,L),0.0,1.0)*0.85+0.15;
-  float fr=pow(1.0-clamp(dot(n,-rd),0.0,1.0),3.0);
-  col=surf*dif+vec3(0.35,0.6,1.0)*fr*0.8;
- } else {
-  col+=vec3(0.25,0.5,1.0)*exp(-max(closest,0.0)*28.0)*0.9;
- }
- gl_FragColor=vec4(col*uDim,1.0);
-}
-</script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+    <!-- 3D viewer + thermal panel -->
+    <section class="wrap stage">
+      <div id="stageL">
+        <div class="viewer" id="viewer">
+          <div id="loading">Loading 3D model…</div>
+          <div class="cap" id="cap" aria-hidden="true"></div>
+          <div id="labels" aria-hidden="true"></div>
 
-<script>
-function solveThermal(inp) {
-  const p = Object.assign({trp:55,qFpga:18,qRest:6,qOthers:40,gWedge:3,kPad:1.5,nVias:200,viaEff:0.85}, inp || {});
-  const kAl = 167, kCu = 390, kFr4z = 0.35, kSolder = 50;
-  const R = {};
-  R.wall = 0.06 / (kAl * 2 * 0.006 * 0.20);
-  R.wedge = 1 / (2 * p.gWedge);
-  const aFpga = 0.035 * 0.035;
-  R.jcTop = 0.30;
-  R.pad = 0.0005 / (p.kPad * aFpga);
-  R.spreadF = 0.10;
-  R.frame = 0.10 / (4 * kAl * 0.003 * 0.16);
-  R.jb = 1.25;  // θjb, junction to board (JEDEC): substrate + balls included
-  const aVia = Math.PI / 4 * (0.0003 ** 2 - 0.00025 ** 2);
-  const rVia = 0.0008 / (kCu * aVia);
-  const rViaArr = p.nVias > 0 ? rVia / (p.nVias * p.viaEff) : Infinity;
-  const rFr4 = 0.0008 / (kFr4z * aFpga);
-  R.vias = 1 / (1 / rViaArr + 1 / rFr4);
-  const kxy = 30;
-  R.pcb = 0.10 / (4 * kxy * 0.0016 * 0.16);
-  R.edge = 0.30;
-  const N = ['J','C','F','S','P','E','Rl'];
-  const idx = Object.fromEntries(N.map((n, i) => [n, i]));
-  const n = N.length;
-  const G = Array.from({length:n}, () => new Array(n).fill(0));
-  const Q = new Array(n).fill(0);
-  const link = (a, b, r) => {
-    const g = 1 / r;
-    if (a === 'TRP') { G[idx[b]][idx[b]] += g; Q[idx[b]] += g * p.trp; return; }
-    const i = idx[a], j = idx[b];
-    G[i][i] += g; G[j][j] += g; G[i][j] -= g; G[j][i] -= g;
-  };
-  link('J','C',R.jcTop); link('C','F',R.pad + R.spreadF); link('F','E',R.frame);
-  link('J','S',R.jb); link('S','P',R.vias); link('P','E',R.pcb + R.edge);
-  link('E','Rl',R.wedge); link('TRP','Rl',R.wall);
-  Q[idx.J] += p.qFpga; Q[idx.F] += p.qRest; Q[idx.Rl] += p.qOthers;
-  const A = G.map((r, i) => r.concat([Q[i]]));
-  for (let c = 0; c < n; c++) {
-    let m = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[m][c])) m = r;
-    [A[c], A[m]] = [A[m], A[c]];
-    for (let r = 0; r < n; r++) {
-      if (r === c) continue;
-      const f = A[r][c] / A[c][c];
-      for (let k = c; k <= n; k++) A[r][k] -= f * A[c][k];
-    }
-  }
-  const T = {};
-  N.forEach((k, i) => { T[k] = A[i][n] / A[i][i]; });
-  T.TRP = p.trp; T.B = p.trp;
-  const qTop = (T.J - T.C) / R.jcTop;
-  const qBot = (T.J - T.S) / R.jb;
-  T.solder = T.S;
-  const limits = {solder:85, junction:110};
-  return {p, R, T, qTop, qBot, qModule:p.qFpga + p.qRest, qTotal:p.qFpga + p.qRest + p.qOthers,
-    margin:{solder:limits.solder - T.solder, junction:limits.junction - T.J}, limits};
-}
-</script>
+          <span class="tag tag-left">Hardware</span>
+          <span class="tag tag-right">Thermal · steady state, hot case</span>
 
-<script>
-{
-const $ = id => document.getElementById(id);
-const f1 = x => x.toFixed(1);
-const inputs = ['qFpga','qRest','qOthers','gWedge','kPad','nVias'];
-const units = {qFpga:' W',qRest:' W',qOthers:' W',gWedge:' W/K',kPad:' W/m·K',nVias:''};
-const defaults = {qFpga:18,qRest:6,qOthers:40,gWedge:3,kPad:1.5,nVias:200};
-const steps = [
-  {t:'The spacecraft', s:'Satellite', rows:[], txt:r=>`A generic LEO spacecraft. Inside the bus, bolted to an internal panel, sits a conduction-cooled SpaceVPX avionics unit dissipating ${f1(r.qTotal)} W. Orbit, attitude and radiators set the panel temperature; the unit only sees its TRP. Let's open the bus.`},
-  {t:'The unit', s:'Unit', rows:['TRP'], txt:r=>`A conduction-cooled SpaceVPX chassis bolted to the spacecraft panel. There is no air: every one of the ${f1(r.qTotal)} W has to leave by conduction through the baseplate. The TRP sits on the baseplate mounting foot and is held at an assumed hot-case 55 °C; the panel contact is on the spacecraft side of that boundary.`},
-  {t:'Inside the box', s:'Box', rows:['Rl','TRP'], txt:r=>`Five 3U modules. Each card clamps its two long edges to card guides in the chassis with wedge locks, and the walls carry the heat down to the baseplate. The walls alone: ${f1(r.T.Rl - r.T.TRP)} K above the TRP before the heat even reaches a card.`},
-  {t:'One module', s:'Module', rows:['E','Rl'], txt:r=>`This card dissipates ${f1(r.qModule)} W and its only exits are the two clamped edges. That makes the wedge-lock interface a usual bottleneck: ${f1(r.T.E - r.T.Rl)} K across it at ${f1(r.p.gWedge)} W/K per edge. Try the wedge-lock slider.`},
-  {t:'Exploded module', s:'Exploded', rows:['J','C','F','P','E'], txt:r=>`Two parallel paths leave the FPGA. Up through the lid and the gap pad into the aluminium frame: ${Math.round(r.qTop / r.p.qFpga * 100)}%. Down through the package and balls (θjb) and the vias into the PCB copper planes and out at the card edges: ${Math.round(r.qBot / r.p.qFpga * 100)}%. The network sets the split.`},
-  {t:'Margins', s:'Margins', rows:['solder','J'], txt:r=>{const lim = r.margin.solder < r.margin.junction ? 'the solder joint' : 'the junction'; return `The tightest limit here is ${lim}: solder at ${f1(r.T.solder)} °C against 85 °C, junction at ${f1(r.T.J)} °C against a derated 110 °C. The board-level FE result alone would not show this; it takes a component-level check.`;}}
-];
-const rowsDef = [
-  ['J','FPGA junction'],['solder','Solder · board'],['P','PCB planes'],['C','FPGA lid'],['F','Frame hot spot'],
-  ['E','Card edge'],['Rl','Card guide'],['TRP','Baseplate · TRP']
-];
-$('chain').innerHTML = rowsDef.map(([k,n]) => `<div class="row" id="row_${k}"><span class="n">${n}</span><span class="bar"><i id="bar_${k}"></i></span><span class="v" id="val_${k}"></span></div>`).join('');
-$('dots').innerHTML = steps.map((s,i) => `<button data-step="${i}" aria-pressed="${i===0}">${i+1} · ${s.s}</button>`).join('');
+          <div class="divider" id="divider" role="slider" tabindex="0"
+               aria-label="Hardware / thermal divider"
+               aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+            <span aria-hidden="true">⇆</span>
+          </div>
 
-const eqDefs = [
-  ['Gap pad and solder layers','R = t / (k·A)', r=>`Gap pad: <b>${r.R.pad.toFixed(3)} K/W</b> (0.5 mm, ${f1(r.p.kPad)} W/m·K, 35×35 mm)`],
-  ['Thermal vias','R_via = L / (k_Cu·π(D² − (D−2t)²)/4)', r=>`${r.p.nVias} vias × η 0.85 in parallel with FR-4: <b>${r.R.vias.toFixed(3)} K/W</b>`],
-  ['Junction to board','θjb (JEDEC, datasheet)', r=>`<b>${r.R.jb.toFixed(2)} K/W</b>, substrate and balls included. Solder joint taken as the board temperature under the package.`],
-  ['Frame and PCB to both edges','R = L / (4·k·t·w)', r=>`Frame: <b>${r.R.frame.toFixed(3)} K/W</b> · PCB planes (k_xy 30): <b>${r.R.pcb.toFixed(2)} K/W</b>`],
-  ['Wedge locks','R = 1 / (2·G_WL)', r=>`Two card edges in parallel, ${f1(r.p.gWedge)} W/K each: <b>${r.R.wedge.toFixed(3)} K/W</b>. One edge alone would double the jump.`],
-  ['Walls to baseplate','R = L / (k·A)', r=>`Two guide walls, 6 mm Al: <b>${r.R.wall.toFixed(3)} K/W</b>`],
-  ['Package, two-resistor model','θjc,top · θjb', r=>`<b>${r.R.jcTop.toFixed(2)}</b> to the lid and <b>${r.R.jb.toFixed(2)} K/W</b> to the board: typical lidded FCBGA values, from the datasheet in a real case.`],
-  ['Solution','G·T = Q, T_TRP fixed', r=>`Energy check: ${f1((r.T.Rl - r.T.TRP) / r.R.wall)} W into the baseplate for ${f1(r.qTotal)} W in`]
-];
-$('eqs').innerHTML = eqDefs.map((e,i) => `<div class="eq"><h3>${e[0]}</h3><code>${e[1]}</code><p id="eq${i}"></p></div>`).join('');
+          <div class="legend">
+            <div>Temperature, °C</div>
+            <i></i>
+            <div>
+              <span>55</span>
+              <span>75</span>
+              <span>95+</span>
+            </div>
+          </div>
 
-const nodesSvg = [['J',60,130,'Junction'],['C',230,50,'FPGA lid'],['F',410,50,'Frame'],['S',230,200,'Solder'],['P',410,200,'Planes'],['E',575,125,'Card edge'],['Rl',740,125,'Guide'],['TRP',910,125,'TRP · base']];
-$('netNodes').innerHTML = nodesSvg.map(([k,x,y,n]) => `<g><circle cx="${x}" cy="${y}" r="34" fill="#141414" stroke="${k==='TRP'?'#5cc8ff':'#3d3d3d'}" stroke-width="1.5" id="nc_${k}"/><text x="${x}" y="${y-4}" text-anchor="middle" font-size="12" fill="#9b9b9b">${n}</text><text x="${x}" y="${y+14}" text-anchor="middle" font-size="14" font-weight="600" id="nt_${k}"></text></g>`).join('');
+          <div class="views" role="group" aria-label="View">
+            <button type="button" data-view="hw" aria-pressed="false">Hardware</button>
+            <button type="button" data-view="split" aria-pressed="true">Split</button>
+            <button type="button" data-view="th" aria-pressed="false">Thermal</button>
+            <button type="button" id="fs">⤢ Full screen</button>
+          </div>
+        </div>
 
-window.TH = {r:null, step:0, listeners:[]};
-const colorFor = t => {
-  const st = [[0,[43,47,143]],[0.17,[63,125,240]],[0.33,[34,199,217]],[0.5,[59,224,122]],[0.67,[216,226,58]],[0.83,[255,138,34]],[1,[229,38,27]]];
-  const x = Math.max(0, Math.min(1, (t - 55) / 40));
-  for (let i = 1; i < st.length; i++) if (x <= st[i][0]) {
-    const a = st[i-1], b = st[i], u = (x - a[0]) / (b[0] - a[0]);
-    return a[1].map((c,j) => Math.round(c + (b[1][j] - c) * u));
-  }
-  return st[st.length-1][1];
-};
-TH.colorFor = colorFor;
-const status = m => m < 0 ? ['var(--bad)','Exceeded by ' + f1(-m) + ' K'] : m < 10 ? ['var(--warn)', f1(m) + ' K margin · watch'] : ['var(--ok)', f1(m) + ' K margin'];
+        <div class="steps">
+          <button type="button" id="prev" aria-label="Previous step">←</button>
+          <div class="dots" id="dots"></div>
+          <button type="button" id="next" aria-label="Next step">→</button>
+          <button type="button" id="play" aria-pressed="false">Autoplay</button>
+        </div>
+      </div>
 
-function update() {
-  const v = {};
-  inputs.forEach(k => { v[k] = +$(k).value; $('o_'+k).textContent = (k==='gWedge'||k==='kPad' ? (+$(k).value).toFixed(1) : $(k).value) + units[k]; });
-  const r = solveThermal(v);
-  TH.r = r;
-  const tMax = Math.max(r.T.J, 95);
-  rowsDef.forEach(([k]) => {
-    const t = r.T[k];
-    $('val_'+k).textContent = f1(t) + ' °C';
-    const c = colorFor(t);
-    $('bar_'+k).style.width = Math.max(2, (t - 55) / (tMax - 55) * 100) + '%';
-    $('bar_'+k).style.background = `rgb(${c})`;
-  });
-  [['mSolder','mSolderTxt','solder','solder'],['mJ','mJTxt','junction','J']].forEach(([a,b,m,k]) => {
-    const [col, tx] = status(r.margin[m]);
-    $(a).textContent = f1(r.T[k]) + ' °C'; $(a).style.color = col; $(b).textContent = tx; $(b).style.color = col;
-  });
-  const pt = r.qTop / r.p.qFpga * 100;
-  $('sTop').style.width = pt + '%'; $('sBot').style.width = (100 - pt) + '%';
-  $('sTopT').textContent = `Up · lid → pad → frame ${Math.round(pt)}%`;
-  $('sBotT').textContent = `Down · balls → PCB ${Math.round(100 - pt)}%`;
-  eqDefs.forEach((e,i) => { $('eq'+i).innerHTML = e[2](r); });
-  $('q_J').textContent = `+${r.p.qFpga} W FPGA`; $('q_F').textContent = `+${r.p.qRest} W rest of the board`; $('q_R').textContent = `+${r.p.qOthers} W other four modules`;
-  nodesSvg.forEach(([k]) => { const t = k === 'S' ? r.T.solder : r.T[k]; $('nt_'+k).textContent = f1(t) + ' °C'; $('nc_'+k).setAttribute('stroke', `rgb(${colorFor(t)})`); });
-  renderStepText();
-  TH.listeners.forEach(fn => fn(r));
-}
-function renderStepText() {
-  const s = steps[TH.step];
-  $('kicker').textContent = `Step ${TH.step + 1} of ${steps.length}`;
-  $('stepTitle').textContent = s.t;
-  $('cap').textContent = `${TH.step + 1} · ${s.t}`;
-  $('viewer').classList.toggle('sat', TH.step === 0);
-  $('stepText').textContent = s.txt(TH.r);
-  rowsDef.forEach(([k]) => $('row_'+k).classList.toggle('on', s.rows.includes(k)));
-  document.querySelectorAll('#dots button').forEach((b,i) => b.setAttribute('aria-pressed', i === TH.step));
-}
-TH.setStep = i => { TH.step = (i + steps.length) % steps.length; renderStepText(); TH.listeners.forEach(fn => fn(TH.r, true)); };
-TH.nSteps = steps.length;
-$('dots').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { stopPlay(); TH.setStep(+b.dataset.step); } });
-$('prev').onclick = () => { stopPlay(); TH.setStep(TH.step - 1); };
-$('next').onclick = () => { stopPlay(); TH.setStep(TH.step + 1); };
-let timer = null;
-function stopPlay() { if (timer) { clearInterval(timer); timer = null; $('play').setAttribute('aria-pressed','false'); $('play').textContent = 'Autoplay'; } }
-$('play').onclick = () => {
-  if (timer) return stopPlay();
-  $('play').setAttribute('aria-pressed','true'); $('play').textContent = 'Pause';
-  TH.setStep(TH.step + 1);
-  timer = setInterval(() => TH.setStep(TH.step + 1), 3000);
-};
-addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || e.target.getAttribute('role') === 'slider') return;
-  if (e.key === 'ArrowRight') { stopPlay(); TH.setStep(TH.step + 1); }
-  if (e.key === 'ArrowLeft') { stopPlay(); TH.setStep(TH.step - 1); }
-});
-const stageL = $('stageL'), fsBtn = $('fs');
-const isFull = () => document.fullscreenElement === stageL || stageL.classList.contains('max');
-const fsLabel = () => { fsBtn.textContent = isFull() ? '✕ Exit full screen' : '⤢ Full screen'; };
-fsBtn.onclick = () => {
-  if (document.fullscreenElement) { document.exitFullscreen(); return; }
-  if (stageL.classList.contains('max')) { stageL.classList.remove('max'); fsLabel(); return; }
-  const req = stageL.requestFullscreen ? stageL.requestFullscreen() : Promise.reject();
-  Promise.resolve(req).catch(() => { stageL.classList.add('max'); fsLabel(); });
-};
-document.addEventListener('fullscreenchange', fsLabel);
-addEventListener('keydown', e => { if (e.key === 'Escape' && stageL.classList.contains('max')) { stageL.classList.remove('max'); fsLabel(); } });
-$('ctl').addEventListener('input', update);
-$('reset').onclick = () => { inputs.forEach(k => $(k).value = defaults[k]); update(); };
-update();
-}
-</script>
+      <aside class="panel">
+        <div class="kicker" id="kicker">Step 1 of 6</div>
+        <h2 id="stepTitle">The spacecraft</h2>
+        <p id="stepText" aria-live="polite"></p>
 
-<script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-{
-const TH = window.TH;
-const viewer = document.getElementById('viewer');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const mobile = matchMedia('(pointer: coarse)').matches || innerWidth < 800;
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({antialias: !mobile, powerPreference: 'high-performance'});
-} catch (e) {
-  document.getElementById('loading').innerHTML = '3D is blocked by the browser right now (usually after a graphics reset). Close this tab, reopen the page, or restart the browser. The thermal model in the panel still works.';
-  throw e;
-}
-renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.25 : 2));
-renderer.domElement.addEventListener('webglcontextlost', e => {
-  e.preventDefault(); lost = true;
-  const d = document.createElement('div'); d.id = 'lost';
-  d.innerHTML = '<p>The 3D view was paused by the browser to protect the GPU.</p><button type="button">Reload 3D</button>';
-  d.querySelector('button').onclick = () => location.reload();
-  viewer.append(d);
-});
-let lost = false, onScreen = true;
-new IntersectionObserver(es => { onScreen = es[0].isIntersecting; }).observe(viewer);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-viewer.prepend(renderer.domElement);
-renderer.domElement.setAttribute('role','img');
-renderer.domElement.setAttribute('aria-label','3D model of a conduction-cooled SpaceVPX chassis, left half in hardware materials and right half coloured by temperature');
-document.getElementById('loading').remove();
+        <div class="chain" id="chain"></div>
 
-const scene = new THREE.Scene();
-scene.background = null;
-renderer.autoClear = false;
-const bgScene = new THREE.Scene(), bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const bgMat = new THREE.ShaderMaterial({
-  uniforms: {uTime: {value: 0}, uRes: {value: new THREE.Vector2(1, 1)}, uDim: {value: 1}},
-  vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: document.getElementById('earthFrag').textContent,
-  depthWrite: false, depthTest: false
-});
-bgScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat));
-const bgRT = new THREE.WebGLRenderTarget(2, 2);
-const quadScene = new THREE.Scene();
-const quadMat = new THREE.ShaderMaterial({
-  uniforms: {tMap: {value: bgRT.texture}, uDim: {value: 1}},
-  vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: 'uniform sampler2D tMap; uniform float uDim; varying vec2 vUv; void main(){gl_FragColor=vec4(texture2D(tMap,vUv).rgb*uDim,1.);}',
-  depthWrite: false, depthTest: false
-});
-quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), quadMat));
-let bgDirty = true, bgFrame = 0;
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
-const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 3000);
-camera.position.set(40, 30, 44);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 12; controls.maxDistance = 900;
-controls.target.set(0, 6, 0);
-scene.add(new THREE.HemisphereLight('#e6e6e6', '#1a1a22', 0.9));
-const sun = new THREE.DirectionalLight('#ffffff', 1.6); sun.position.set(30, 50, 25); scene.add(sun);
-const fill = new THREE.DirectionalLight('#d0d0d0', 0.6); fill.position.set(-30, 20, -20); scene.add(fill);
+        <div class="cards">
+          <div class="card">
+            <small>Solder joint · limit 85 °C</small>
+            <b id="mSolder">–</b>
+            <em id="mSolderTxt"></em>
+          </div>
+          <div class="card">
+            <small>FPGA junction · derated limit 110 °C</small>
+            <b id="mJ">–</b>
+            <em id="mJTxt"></em>
+          </div>
+        </div>
 
-const M = {
-  alu: new THREE.MeshStandardMaterial({color:'#aeb4bb', metalness:0.85, roughness:0.32}),
-  dark: new THREE.MeshStandardMaterial({color:'#1d2126', metalness:0.6, roughness:0.45}),
-  black: new THREE.MeshStandardMaterial({color:'#111317', metalness:0.3, roughness:0.6}),
-  gold: new THREE.MeshStandardMaterial({color:'#c99a45', metalness:1, roughness:0.28}),
-  pcb: new THREE.MeshStandardMaterial({color:'#1f6b45', metalness:0.1, roughness:0.55}),
-  sub: new THREE.MeshStandardMaterial({color:'#3b2f22', metalness:0.2, roughness:0.6}),
-  pad: new THREE.MeshStandardMaterial({color:'#d4688c', metalness:0, roughness:0.8}),
-  chip: new THREE.MeshStandardMaterial({color:'#24272c', metalness:0.4, roughness:0.5})
-};
-const thermalMat = new THREE.MeshLambertMaterial({vertexColors:true});
-const meshes = [];
-function box(w, h, d, mat, tf, parent, x, y, z, seg) {
-  const s = seg || [1,1,1];
-  const g = new THREE.BoxGeometry(w, h, d, s[0], s[1], s[2]);
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
-  const m = new THREE.Mesh(g, mat);
-  m.position.set(x, y, z);
-  m.userData = {hw:mat, tf};
-  parent.add(m); meshes.push(m);
-  return m;
-}
+        <small class="split-title">FPGA heat split</small>
+        <div class="split">
+          <i id="sTop" class="split-top"></i>
+          <i id="sBot" class="split-bottom"></i>
+        </div>
+        <div class="splitlb">
+          <span id="sTopT">Up: lid → gap pad → frame</span>
+          <span id="sBotT">Down: balls → vias → PCB</span>
+        </div>
 
-const sat = new THREE.Group(); scene.add(sat);
-const satMats = [];
-const sm = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({transparent:true}, o)); satMats.push(m); return m; };
-const SM = {
-  skin: sm({color:'#c9ced4', metalness:0.9, roughness:0.38}),
-  seam: sm({color:'#2a2d31', metalness:0.5, roughness:0.6}),
-  gold: sm({color:'#c08a3e', metalness:1, roughness:0.35}),
-  copper: sm({color:'#a0602e', metalness:1, roughness:0.4}),
-  dark: sm({color:'#16181c', metalness:0.4, roughness:0.5}),
-  dish: sm({color:'#b9bec4', metalness:0.85, roughness:0.3, side:THREE.DoubleSide})
-};
-const cellCanvas = document.createElement('canvas'); cellCanvas.width = 256; cellCanvas.height = 512;
-{ const g = cellCanvas.getContext('2d'); g.fillStyle = '#9aa3ad'; g.fillRect(0, 0, 256, 512);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 8; j++) { const x = 6 + i * 62, y = 6 + j * 63;
-    const gr = g.createLinearGradient(x, y, x + 58, y + 58); gr.addColorStop(0, '#13203a'); gr.addColorStop(1, '#070d1a');
-    g.fillStyle = gr; g.fillRect(x, y, 56, 57); g.fillStyle = 'rgba(160,180,210,.25)'; for (let k = 1; k < 4; k++) g.fillRect(x, y + k * 14, 56, 1); } }
-const cellTex = new THREE.CanvasTexture(cellCanvas); cellTex.colorSpace = THREE.SRGBColorSpace; cellTex.anisotropy = 4;
-SM.cells = sm({map:cellTex, metalness:0.35, roughness:0.25});
-const sbox = (w, h, d, m, x, y, z, parent) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); (parent || sat).add(o); return o; };
-const BS = 70, BH = 62, by0 = -1.6;
-const busFloor = sbox(BS, 1.2, BS, SM.skin, 0, -1.0, 0);
-const skinParts = new THREE.Group(); sat.add(skinParts);
-for (const sx of [-1, 1]) sbox(1, BH, BS, SM.skin, sx * BS / 2, by0 + BH / 2, 0, skinParts);
-for (const sz of [-1, 1]) sbox(BS, BH, 1, SM.skin, 0, by0 + BH / 2, sz * BS / 2, skinParts);
-for (const sx of [-1, 1]) for (const sz of [-1, 1]) sbox(1.6, BH, 1.6, SM.seam, sx * BS / 2, by0 + BH / 2, sz * BS / 2, skinParts);
-const busTop = new THREE.Group(); busTop.position.y = by0 + BH; sat.add(busTop);
-sbox(BS + 1.6, 1.2, BS + 1.6, SM.skin, 0, 0, 0, busTop);
-let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const decor = (face) => {
-  for (let i = 0; i < 9; i++) {
-    const a = (rnd() - 0.5) * (BS - 12), b = 6 + rnd() * (BH - 14), sz = 3 + rnd() * 6, dp = 1.5 + rnd() * 3, m = rnd() < 0.55 ? SM.gold : rnd() < 0.5 ? SM.copper : SM.dark;
-    if (face === 'x') sbox(dp, sz, sz * 0.8, m, BS / 2 + dp / 2, by0 + b, a, skinParts);
-    if (face === 'z') sbox(sz, sz * 0.8, dp, m, a, by0 + b, BS / 2 + dp / 2, skinParts);
-    if (face === '-z') sbox(sz, sz * 0.8, dp, m, a, by0 + b, -BS / 2 - dp / 2, skinParts);
-  }
-  if (face === 'top') for (let i = 0; i < 10; i++) { const s2 = 3 + rnd() * 6; sbox(s2, 1.5 + rnd() * 3, s2 * 0.8, rnd() < 0.6 ? SM.gold : SM.dark, (rnd() - 0.5) * (BS - 12), 1.6, (rnd() - 0.5) * (BS - 12), busTop); }
-};
-['x','z','-z','top'].forEach(decor);
-const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 70, 8), SM.skin); mast.position.set(14, 36, -14); busTop.add(mast);
-const wings = new THREE.Group(); sat.add(wings);
-for (const sz of [-1, 1]) {
-  const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 14, 8), SM.skin); yoke.rotation.x = Math.PI / 2; yoke.position.set(0, 30, sz * (BS / 2 + 7)); wings.add(yoke);
-  for (let i = 0; i < 3; i++) {
-    const pnl = new THREE.Mesh(new THREE.BoxGeometry(36, 0.6, 30), [SM.seam, SM.seam, SM.cells, SM.dark, SM.seam, SM.seam]);
-    pnl.position.set(0, 30, sz * (BS / 2 + 14 + 15 + i * 31.5)); pnl.rotation.z = 0.5; wings.add(pnl);
-  }
-}
-const dishG = new THREE.Group(); sat.add(dishG); dishG.position.set(-BS / 2 - 16, 30, 6);
-{ const pts = []; for (let i = 0; i <= 28; i++) { const r = 24 * i / 28; pts.push(new THREE.Vector2(r, r * r / 48)); }
-  const bowl = new THREE.Mesh(new THREE.LatheGeometry(pts, 48), SM.dish); bowl.rotation.z = Math.PI / 2; dishG.add(bowl);
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 16, 10), SM.skin); arm.rotation.z = Math.PI / 2; arm.position.x = 8; dishG.add(arm);
-  const focus = new THREE.Vector3(-14, 0, 0);
-  for (let k = 0; k < 3; k++) { const ang = k * 2 * Math.PI / 3, rim = new THREE.Vector3(-12, Math.cos(ang) * 23, Math.sin(ang) * 23);
-    const len = rim.distanceTo(focus), st = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, len, 6), SM.skin);
-    st.position.copy(rim).add(focus).multiplyScalar(0.5); st.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), focus.clone().sub(rim).normalize()); dishG.add(st); }
-  const horn = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 5, 12), SM.dark); horn.rotation.z = Math.PI / 2; horn.position.copy(focus); dishG.add(horn); }
-function applySat() {
-  const o = cur.sat;
-  const fade = Math.max(0, 1 - o * 1.6);
-  satMats.forEach(m => { m.opacity = fade; m.depthWrite = fade > 0.98; });
-  sat.visible = fade > 0.01;
-  busTop.position.y = by0 + BH + o * 70;
-}
-const W = 24, H = 14, D = 18;
-const chassis = new THREE.Group(); scene.add(chassis);
-const lerp = (a, b, u) => a + (b - a) * u;
-const wallT = (v, T) => lerp(T.B, T.Rl, Math.max(0, Math.min(1, (v.y - 1) / 14)));
-const frontT = (v, T) => wallT({y: v.y + H / 2 + 1}, T);
-box(W + 2, 1, D + 2, M.alu, (v,T) => T.B, chassis, 0, 0.5, 0);
-box(W + 6, 0.4, D + 4, M.dark, (v,T) => T.TRP, chassis, 0, -0.2, 0);
-for (const sx of [-1, 1]) {
-  box(1, H, D, M.alu, wallT, chassis, sx * (W / 2 + 0.5), H / 2 + 1, 0, [1,8,1]);
-  for (let i = 0; i < 6; i++) box(1.4, H - 1, 0.5, M.alu, wallT, chassis, sx * (W / 2 + 1.6), H / 2 + 0.5, -D / 2 + 1.5 + i * (D - 3) / 5, [1,8,1]);
-}
-const front = new THREE.Group(); front.position.set(0, H / 2 + 1, D / 2 + 0.4); chassis.add(front);
-box(W, H, 0.8, M.alu, frontT, front, 0, 0, 0, [1,8,1]);
-for (let s = 0; s < 5; s++) {
-  const x = -W / 2 + 2.4 + s * 4.8;
-  box(1.2, 3.2, 0.6, M.black, (v,T) => T.Rl, front, x - 0.9, 2, 0.6);
-  box(1.2, 2.4, 0.6, M.black, (v,T) => T.Rl, front, x + 0.9, -1.5, 0.6);
-  box(0.9, 0.9, 1.0, M.gold, (v,T) => T.Rl, front, x - 0.9, -4.2, 0.7);
-}
-box(W, H, 0.8, M.alu, wallT, chassis, 0, H / 2 + 1, -D / 2 - 0.4, [1,8,1]);
-const lid = new THREE.Group(); lid.position.set(0, H + 1.4, 0); chassis.add(lid);
-box(W + 2, 0.8, D + 1.6, M.dark, (v,T) => T.Rl, lid, 0, 0, 0);
-for (const sz of [-1, 1]) box(W + 2, 1.2, 0.8, M.dark, (v,T) => T.Rl, lid, 0, 0.9, sz * (D / 2 + 0.4));
-for (const sx of [-1, 1]) box(0.8, 1.2, D + 1.6, M.dark, (v,T) => T.Rl, lid, sx * (W / 2 + 0.6), 0.9, 0);
-for (let i = 0; i < 3; i++) {
-  const zc = -D / 2 + 3 + i * 6;
-  for (const sgn of [-1, 1]) {
-    const r = box(Math.hypot(W, 6) - 1, 1.0, 0.6, M.dark, (v,T) => T.Rl, lid, 0, 0.9, zc);
-    r.rotation.y = sgn * Math.atan2(6, W);
-  }
-}
-const slotX = s => -W / 2 + 2.4 + s * 4.8;
-function rails(s) {
-  for (const y of [1.6, H + 0.4]) box(3.4, 0.9, D - 1, M.alu, (v,T) => T.Rl, chassis, slotX(s), y, -0.2);
-}
-function simpleCard(s) {
-  const g = new THREE.Group(); g.position.set(slotX(s), H / 2 + 1, -0.2); chassis.add(g);
-  const cardT = (v,T) => {
-    const r = TH.r, q = r.p.qOthers / 4;
-    const e = T.Rl + q * r.R.wedge, c = e + q * r.R.frame * 0.5;
-    return lerp(c, e, (v.y / 5) ** 2);
-  };
-  box(0.6, 10.6, D - 1.5, M.alu, cardT, g, -0.8, 0, 0, [1,10,1]);
-  box(0.16, 10, D - 2, M.pcb, cardT, g, 0.1, 0, 0, [1,10,1]);
-  for (const y of [-5.6, 5.6]) box(0.7, 0.6, D - 3, M.gold, (v,T) => T.Rl + TH.r.p.qOthers / 4 * TH.r.R.wedge * 0.5, g, 0.3, y, 0);
-  rails(s);
-}
-[0,1,3,4].forEach(simpleCard);
-rails(2);
-const hero = new THREE.Group(); hero.position.set(slotX(2), H / 2 + 1, -0.2); chassis.add(hero);
-const parts = {};
-const fpgaZ = 1.5, fpgaY = 0.5;
-const frameT = (v,T) => {
-  const u = 1 - (v.y / 5.3) ** 2, d2 = (v.y - fpgaY) ** 2 + (v.z - fpgaZ) ** 2;
-  return T.E + (T.F - T.E) * (0.55 * Math.max(0, u) + 0.45 * Math.exp(-d2 / 6));
-};
-const pcbT = (v,T) => {
-  const u = Math.max(0, 1 - (v.y / 5) ** 2), d2 = (v.y - fpgaY) ** 2 + (v.z - fpgaZ) ** 2;
-  return T.E + (T.P - T.E) * u + (T.solder - T.P) * Math.exp(-d2 / 3);
-};
-parts.frame = new THREE.Group(); hero.add(parts.frame);
-box(0.6, 10.6, D - 1.5, M.alu, frameT, parts.frame, -0.8, 0, 0, [1,24,32]);
-box(0.9, 10.6, 0.6, M.alu, frameT, parts.frame, -0.35, 0, (D - 1.5) / 2 - 0.3, [1,12,1]);
-box(0.9, 10.6, 0.6, M.alu, frameT, parts.frame, -0.35, 0, -(D - 1.5) / 2 + 0.3, [1,12,1]);
-parts.pad = new THREE.Group(); hero.add(parts.pad);
-box(0.14, 3.5, 3.5, M.pad, (v,T) => (T.C + T.F) / 2, parts.pad, -0.43, fpgaY, fpgaZ);
-parts.fpga = new THREE.Group(); hero.add(parts.fpga);
-box(0.22, 3.4, 3.4, M.alu, (v,T) => T.C, parts.fpga, -0.25, fpgaY, fpgaZ);
-box(0.12, 4.0, 4.0, M.sub, (v,T) => T.J, parts.fpga, -0.08, fpgaY, fpgaZ);
-parts.pcb = new THREE.Group(); hero.add(parts.pcb);
-box(0.16, 10, D - 2, M.pcb, pcbT, parts.pcb, 0.1, 0, 0, [1,24,32]);
-[[-0.1,-3,-4.5,1.4,1.4],[-0.1,3.2,-4,1.8,1.2],[-0.1,-2.6,5.5,1.2,2],[-0.1,3,5.8,1,1],[-0.1,-3.6,0.5,0.9,1.6]].forEach(([x,y,z,h,d]) =>
-  box(0.25, h, d, M.chip, (v,T) => T.P - 1.5, parts.pcb, x, y, z));
-box(0.6, 8, 0.8, M.black, (v,T) => T.E, parts.pcb, 0.2, 0, -(D - 2) / 2 - 0.2);
-parts.wedge = [];
-for (const sy of [-1, 1]) {
-  const g = new THREE.Group(); hero.add(g); parts.wedge.push([g, sy]);
-  box(0.7, 0.6, D - 3, M.gold, (v,T) => (T.E + T.Rl) / 2, g, 0.3, sy * 5.6, 0);
-}
+        <form class="ctl" id="ctl">
+          <div>
+            <label for="qFpga">FPGA power <output id="o_qFpga"></output></label>
+            <input id="qFpga" type="range" min="5" max="30" step="1" value="18">
+          </div>
+          <div>
+            <label for="qRest">Rest of this module <output id="o_qRest"></output></label>
+            <input id="qRest" type="range" min="0" max="15" step="1" value="6">
+          </div>
+          <div>
+            <label for="qOthers">Other four modules <output id="o_qOthers"></output></label>
+            <input id="qOthers" type="range" min="0" max="100" step="5" value="40">
+          </div>
+          <div>
+            <label for="gWedge">Wedge-lock conductance, per edge <output id="o_gWedge"></output></label>
+            <input id="gWedge" type="range" min="0.5" max="6" step="0.1" value="3">
+          </div>
+          <div>
+            <label for="kPad">Gap-pad conductivity <output id="o_kPad"></output></label>
+            <input id="kPad" type="range" min="0.5" max="8" step="0.1" value="1.5">
+          </div>
+          <div>
+            <label for="nVias">Thermal vias under the BGA <output id="o_nVias"></output></label>
+            <input id="nVias" type="range" min="0" max="400" step="10" value="200">
+          </div>
+          <button type="button" id="reset">Reset inputs</button>
+        </form>
 
-function paint() {
-  const T = TH.r.T, v = new THREE.Vector3();
-  for (const m of meshes) {
-    const pos = m.geometry.attributes.position, col = m.geometry.attributes.color;
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).add(m.position);
-      const c = TH.colorFor(m.userData.tf(v, T));
-      col.setXYZ(i, (c[0] / 255) ** 2.2, (c[1] / 255) ** 2.2, (c[2] / 255) ** 2.2);
-    }
-    col.needsUpdate = true;
-  }
-}
+        <p class="note">Illustrative generic inputs from public literature.</p>
+      </aside>
+    </section>
 
-const S = [
-  {sat:0, lid:0, lift:0, ex:0, cam:[-262,128,288], tgt:[0,24,0]},
-  {sat:1, lid:0, lift:0, ex:0, cam:[50,34,58], tgt:[0,6,0]},
-  {sat:1, lid:18, lift:0, ex:0, cam:[38,56,52], tgt:[0,8,0]},
-  {sat:1, lid:60, lift:15, ex:0, cam:[40,40,54], tgt:[0,15,0]},
-  {sat:1, lid:60, lift:15, ex:1, cam:[-34,34,42], tgt:[-6,22,0]},
-  {sat:1, lid:60, lift:15, ex:1, cam:[-18,28,22], tgt:[-5,23.5,1.5]}
-];
-const cur = {sat:0, lid:0, lift:0, ex:0};
-const intro = {t0: performance.now(), dur: 6500, auto: !reduce};
-const introDir = (() => { const f = new THREE.Vector3(...S[0].tgt).sub(new THREE.Vector3(...S[0].cam)).normalize(); return f.clone().cross(new THREE.Vector3(0, 1, 0)).normalize().add(f.multiplyScalar(-0.25)); })();
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { intro.auto = false; }, true);
-let camAnim = null;
-function goStep(i) {
-  if (i === 0) intro.t0 = performance.now();
-  const s = S[i];
-  const from = {p:camera.position.clone(), t:controls.target.clone()};
-  camAnim = {from, to:{p:new THREE.Vector3(...s.cam), t:new THREE.Vector3(...s.tgt)}, t0:performance.now(), dur:reduce ? 0 : 700};
-}
-function applyParts() {
-  lid.position.y = H + 1.4 + cur.lid;
-  lid.visible = cur.lid < 45;
-  hero.position.y = H / 2 + 1 + cur.lift;
-  const e = cur.ex;
-  parts.frame.position.x = -13 * e;
-  parts.pad.position.x = -8.5 * e;
-  parts.fpga.position.x = -5 * e;
-  parts.pcb.position.x = 0;
-  for (const [g, sy] of parts.wedge) { g.position.y = sy * 2.2 * e; g.position.x = 1.4 * e; }
-}
+    <!-- Model explanation -->
+    <section class="wrap model">
+      <h2>The model behind the numbers</h2>
+      <p>
+        Seven unknown nodes, one fixed boundary: the TRP on the baseplate. Orange arrows are heat inputs:
+        shared links (card edge, wedge locks, walls) carry the power of the whole board or the whole box,
+        local links only the FPGA's. Each link is a thermal resistance; the solver assembles the conductance
+        matrix and solves <b>G·T = Q</b> with the TRP as a fixed temperature. The split between the two FPGA
+        paths comes out of the solution, it is not assumed.
+      </p>
 
-const labelsEl = document.getElementById('labels');
-const L = [
-  {txt:T=>`TRP · baseplate foot <b>${T.TRP.toFixed(0)} °C</b>`, at:()=>new THREE.Vector3(W/2, 1, D/2), steps:[1,2]},
-  {txt:T=>`Card guide <b>${T.Rl.toFixed(1)} °C</b>`, at:()=>new THREE.Vector3(slotX(0), H + 0.6, D/2), steps:[2,3]},
-  {txt:T=>`Wedge lock <b>${((T.E + T.Rl)/2).toFixed(1)} °C</b>`, at:()=>parts.wedge[1][0].localToWorld(new THREE.Vector3(0.3, 5.9, -D/2 + 2)), steps:[3,4]},
-  {txt:T=>`Card edge <b>${T.E.toFixed(1)} °C</b>`, at:()=>hero.localToWorld(new THREE.Vector3(0, -5.4, D/2 - 1)), steps:[3]},
-  {txt:T=>`Frame <b>${T.F.toFixed(1)} °C</b>`, at:()=>parts.frame.localToWorld(new THREE.Vector3(-0.8, 5.3, -4)), steps:[4]},
-  {txt:T=>`Gap pad <b>${((T.C + T.F)/2).toFixed(1)} °C</b>`, at:()=>parts.pad.localToWorld(new THREE.Vector3(-0.43, fpgaY - 1.9, fpgaZ)), steps:[4]},
-  {txt:T=>`FPGA junction <b>${T.J.toFixed(1)} °C</b>`, at:()=>parts.fpga.localToWorld(new THREE.Vector3(-0.1, fpgaY + 2.2, fpgaZ)), steps:[4,5]},
-  {txt:T=>`Solder joint <b>${T.solder.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0, fpgaY - 2.4, fpgaZ + 1)), steps:[5]},
-  {txt:T=>`PCB planes <b>${T.P.toFixed(1)} °C</b>`, at:()=>parts.pcb.localToWorld(new THREE.Vector3(0.1, -3.5, -5)), steps:[4,5]}
-];
-L.forEach(l => { l.el = document.createElement('div'); l.el.className = 'lb'; labelsEl.append(l.el); });
-function refreshLabelText() { L.forEach(l => { l.el.innerHTML = l.txt(TH.r.T); }); }
+      <div class="net">
+        <svg viewBox="0 0 1000 315" role="img"
+             aria-label="Thermal network: junction to frame through the lid and gap pad, junction to PCB through the package and vias, both to the card edge, then wedge lock and chassis wall to the TRP on the baseplate">
+          <defs>
+            <marker id="arrow-heat" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0,0L10,5L0,10z" fill="#ff6a2b"/>
+            </marker>
+            <marker id="arrow-link" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0,0L10,5L0,10z" fill="#6e6e6e"/>
+            </marker>
+          </defs>
 
-let split = 0.5, mode = 'split', shownSplit = 1;
-const divider = document.getElementById('divider');
-function setSplit(x) { split = Math.max(0, Math.min(1, x)); divider.setAttribute('aria-valuenow', Math.round(split * 100)); }
-setSplit(0.5);
-let dragging = false;
-divider.addEventListener('pointerdown', e => { dragging = true; divider.setPointerCapture(e.pointerId); e.stopPropagation(); });
-divider.addEventListener('pointermove', e => { if (!dragging) return; const r = viewer.getBoundingClientRect(); setSplit((e.clientX - r.left) / r.width); setMode('split', true); });
-divider.addEventListener('pointerup', () => { dragging = false; });
-divider.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') setSplit(split - 0.05); if (e.key === 'ArrowRight') setSplit(split + 0.05); });
-const viewBtns = document.querySelectorAll('[data-view]');
-function setMode(m, keep) {
-  mode = m;
-  viewBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.view === m));
-  if (!keep) setSplit(m === 'hw' ? 1 : m === 'th' ? 0 : 0.5);
-  divider.style.display = m === 'split' ? '' : 'none';
-}
-viewBtns.forEach(b => b.onclick = () => setMode(b.dataset.view));
+          <g transform="translate(0,52)">
+            <!-- Thermal links -->
+            <g class="net-links" marker-end="url(#arrow-link)">
+              <path d="M95,125 L195,58"/>
+              <path d="M265,50 L375,50"/>
+              <path d="M445,58 L540,118"/>
+              <path d="M95,135 L195,192"/>
+              <path d="M265,200 L375,200"/>
+              <path d="M445,192 L540,132"/>
+              <path d="M610,125 L703,125"/>
+              <path d="M775,125 L873,125"/>
+            </g>
 
-function resize() {
-  const w = viewer.clientWidth, h = viewer.clientHeight;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
-}
-new ResizeObserver(resize).observe(viewer);
-resize();
+            <!-- Link labels -->
+            <g class="net-labels">
+              <text x="120" y="80">R jc,top</text>
+              <text x="285" y="38">R pad + spread</text>
+              <text x="478" y="70">R frame · 2 edges ∥</text>
+              <text x="74" y="210">θjb (datasheet)</text>
+              <text x="300" y="222">R vias</text>
+              <text x="470" y="192">R pcb + edge · 2 edges ∥</text>
+              <text x="626" y="112">R wedge</text>
+              <text x="622" y="150">2 edges ∥</text>
+              <text x="800" y="112">R wall</text>
+            </g>
 
-TH.listeners.push((r, stepChanged) => { if (stepChanged) goStep(TH.step); else paint(); refreshLabelText(); });
-paint(); refreshLabelText();
-camera.position.set(...S[0].cam); controls.target.set(...S[0].tgt); intro.t0 = performance.now();
+            <!-- Nodes (filled by script) -->
+            <g id="netNodes"></g>
 
-const ease = u => u < 0.5 ? 4*u*u*u : 1 - (-2*u + 2) ** 3 / 2;
-const v = new THREE.Vector3();
-let last = performance.now();
-function frame(now) {
-  if (lost || document.hidden || !onScreen) { last = now; requestAnimationFrame(frame); return; }
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const tgt = S[TH.step], k = reduce ? 1 : 1 - Math.exp(-dt * 6.4);
-  for (const key of ['sat','lid','lift','ex']) cur[key] += (tgt[key] - cur[key]) * k;
-  applyParts();
-  if (camAnim) {
-    const u = camAnim.dur ? Math.min(1, (now - camAnim.t0) / camAnim.dur) : 1, e = ease(u);
-    camera.position.lerpVectors(camAnim.from.p, camAnim.to.p, e);
-    controls.target.lerpVectors(camAnim.from.t, camAnim.to.t, e);
-    if (u >= 1) camAnim = null;
-  }
-  controls.update();
-  const want = TH.step === 0 ? 1 : split;
-  shownSplit = reduce ? want : shownSplit + (want - shownSplit) * k;
-  divider.style.left = (shownSplit * 100) + '%';
-  applySat();
-  let e = 1;
-  if (TH.step === 0 && !reduce) { const u = Math.min(1, (now - intro.t0) / intro.dur); e = 1 - (1 - u) ** 3; }
-  if (e < 1) {
-    const r = 1 - e;
-    const sxN = -0.92 * r, syN = 0.16 * r + 0.07 * Math.sin(Math.PI * r);
-    const dEnd = camera.position.distanceTo(new THREE.Vector3(...S[0].tgt)), dStart = 3200;
-    const d = 1 / (1 / dStart + (1 / dEnd - 1 / dStart) * e);
-    const ray = new THREE.Vector3(sxN, syN, 0.5).unproject(camera).sub(camera.position).normalize();
-    const pos = camera.position.clone().addScaledVector(ray, d).sub(new THREE.Vector3(...S[0].tgt));
-    sat.position.copy(pos); chassis.position.copy(pos);
-  } else { sat.position.set(0, 0, 0); chassis.position.set(0, 0, 0); }
-  sat.rotation.y = chassis.rotation.y = -(1 - e) * 0.9;
-  sat.rotation.z = chassis.rotation.z = (1 - e) * 0.12;
-  if (intro.auto && TH.step === 0 && now - intro.t0 > intro.dur + 900) { intro.auto = false; TH.setStep(1); }
-  const w = viewer.clientWidth, h = viewer.clientHeight, sx = Math.round(shownSplit * w);
-  renderer.setScissorTest(true);
-  renderer.setViewport(0, 0, w, h);
-  const pr = renderer.getPixelRatio(), bw = Math.max(2, Math.round(w * pr * 0.5)), bh = Math.max(2, Math.round(h * pr * 0.5));
-  if (bgRT.width !== bw || bgRT.height !== bh) { bgRT.setSize(bw, bh); bgDirty = true; }
-  if (!reduce && !mobile && ++bgFrame % 8 === 0) bgDirty = true;
-  if (bgDirty) {
-    bgDirty = false;
-    bgMat.uniforms.uRes.value.set(bw, bh);
-    if (!reduce && !mobile) bgMat.uniforms.uTime.value = now / 1000;
-    renderer.setScissorTest(false); renderer.setRenderTarget(bgRT); renderer.render(bgScene, bgCam); renderer.setRenderTarget(null);
-    renderer.setScissorTest(true); renderer.setViewport(0, 0, w, h);
-  }
-  const pass = (x0, x1, mat, dim) => {
-    renderer.setScissor(x0, 0, x1 - x0, h); renderer.clear();
-    quadMat.uniforms.uDim.value = dim; renderer.render(quadScene, bgCam); renderer.clearDepth();
-    meshes.forEach(m => m.material = mat || m.userData.hw); renderer.render(scene, camera);
-  };
-  if (sx > 0) pass(0, sx, null, 1);
-  if (sx < w) pass(sx, w, thermalMat, 0.35);
-  scene.updateMatrixWorld();
-  for (const l of L) {
-    const on = l.steps.includes(TH.step) && !camAnim;
-    if (on) {
-      v.copy(l.at()).project(camera);
-      const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
-      const vis = v.z < 1 && x > 20 && x < w - 20 && y > 30 && y < h - 10;
-      l.el.style.left = x + 'px'; l.el.style.top = y + 'px';
-      l.el.style.opacity = vis ? 1 : 0;
-    } else l.el.style.opacity = 0;
-  }
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-window.__three = {renderer, camera, controls};
-}
-</script>
-</body>
+            <!-- Heat inputs -->
+            <g class="net-heat" marker-end="url(#arrow-heat)">
+              <path d="M60,228 L60,168"/>
+              <path d="M410,-30 L410,12"/>
+              <path d="M740,52 L740,87"/>
+            </g>
+            <g class="net-heat-labels">
+              <text x="60" y="244" id="q_J"></text>
+              <text x="410" y="-36" id="q_F"></text>
+              <text x="740" y="44" id="q_R"></text>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <div class="eqs" id="eqs"></div>
+
+      <div class="lims">
+        <div>
+          <h3>What it is good for</h3>
+          <ul>
+            <li>Sizing before the FE model exists: which interface eats the budget.</li>
+            <li>Fast trade studies: gap pad grade, via count, wedge-lock torque, power modes.</li>
+            <li>Component-level checks the FE board model usually doesn't report: solder-joint and derated junction margins.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>What it is not</h3>
+          <ul>
+            <li>One-dimensional links with lumped spreading: no 2D board map, no transients.</li>
+            <li>Radiation inside the box is neglected (conservative for a conduction-cooled unit).</li>
+            <li>Inputs are generic: the next step is correlating against an Ansys model and TVAC data.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+      <div class="wrap">
+        <span>Dante Cáceres · Aeronautical engineer · 4 years satellite thermal, 3+ years CFD</span>
+        <span>Model and 3D built for discussion purposes · generic geometry, not a real product</span>
+      </div>
+    </footer>
+
+    <!-- Scripts: thermal solver, page logic, 3D scene -->
+    <script src="js/thermal-model.js" defer></script>
+    <script src="js/ui.js" defer></script>
+    <script type="module" src="js/scene.js"></script>
+  </body>
 </html>
