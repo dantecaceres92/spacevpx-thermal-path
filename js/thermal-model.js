@@ -23,7 +23,9 @@ function solveThermal(input) {
     gWedge: 3,     // W/K, wedge-lock conductance per card edge
     kPad: 1.5,     // W/m·K, gap pad between FPGA lid and frame
     nVias: 200,    // thermal vias under the BGA
-    viaEff: 0.85   // via efficiency (vias in or near the pads)
+    viaEff: 0.85,  // via efficiency (vias in or near the pads)
+    rJcTop: 0.30,  // K/W, θjc to the lid (datasheet type value)
+    rJb: 1.25      // K/W, θjb to the board (datasheet type value)
   }, input || {});
 
   const kAl = 167;     // W/m·K, aluminium 6061
@@ -39,8 +41,8 @@ function solveThermal(input) {
 
   // FPGA package: two-resistor model (datasheet type values)
   const aFpga = 0.035 * 0.035;
-  R.jcTop = 0.30;                             // θjc to the lid
-  R.jb = 1.25;                                // θjb to the board, substrate and balls included
+  R.jcTop = p.rJcTop;                         // θjc to the lid
+  R.jb = p.rJb;                               // θjb to the board, substrate and balls included
 
   // Top path: lid -> gap pad -> frame -> both edges
   R.pad = 0.0005 / (p.kPad * aFpga);          // t/(kA)

@@ -148,6 +148,64 @@
       </aside>
     </section>
 
+    <!-- Uncertainty: sensitivity and Monte Carlo -->
+    <section class="wrap unc" id="uncertainty">
+      <h2>How much can we trust the number?</h2>
+      <p class="unc-intro">
+        Real inputs scatter: wedge-lock conductance changes with torque and flatness, FPGA power with firmware and
+        temperature, datasheet resistances are typical values. Below, each tolerance is read as ±2σ and the model is
+        run 5,000 times from the current settings. Default tolerances are illustrative; in a real program they come
+        from manufacturer data, power estimates, the spacecraft ICD and test correlation.
+      </p>
+
+      <div class="unc-grid">
+        <div class="unc-card">
+          <div class="unc-metric" role="group" aria-label="Quantity to analyse">
+            <button type="button" data-metric="solder" aria-pressed="true">Solder joint · 85 °C</button>
+            <button type="button" data-metric="junction" aria-pressed="false">FPGA junction · 110 °C</button>
+          </div>
+
+          <h3>Tolerances</h3>
+          <div class="tol-table" id="tolTable"></div>
+          <button type="button" class="small" id="tolReset">Reset tolerances</button>
+
+          <h3>What moves it most</h3>
+          <div class="tornado" id="tornado"></div>
+          <p class="note">Each input alone at the ends of its band, the others nominal. Blue cools, orange heats.</p>
+        </div>
+
+        <div class="unc-card">
+          <div class="unc-top">
+            <h3>Monte Carlo · 5,000 cases</h3>
+            <button type="button" class="small" id="mcRun">Run again ↻</button>
+          </div>
+
+          <svg class="hist" id="hist" role="img" aria-label="Histogram of the computed temperature over 5,000 cases, with the limit and the worst-case stack marked"></svg>
+
+          <div class="unc-stats">
+            <div class="stat">
+              <small>Nominal</small>
+              <b id="mcNominal">–</b>
+            </div>
+            <div class="stat">
+              <small>Mean</small>
+              <b id="mcMean">–</b>
+            </div>
+            <div class="stat">
+              <small>95th percentile</small>
+              <b id="mcP95">–</b>
+            </div>
+            <div class="stat" id="mcOverCard">
+              <small id="mcOverLabel">P(&gt; 85 °C)</small>
+              <b id="mcOver">–</b>
+            </div>
+          </div>
+
+          <p class="unc-summary" id="mcSummary" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
     <!-- Model explanation -->
     <section class="wrap model">
       <h2>The model behind the numbers</h2>
@@ -248,6 +306,7 @@
     <!-- Scripts: thermal solver, page logic, 3D scene -->
     <script src="js/thermal-model.js" defer></script>
     <script src="js/ui.js" defer></script>
+    <script src="js/uncertainty.js" defer></script>
     <script type="module" src="js/scene.js"></script>
   </body>
 </html>
