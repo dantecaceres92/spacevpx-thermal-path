@@ -235,6 +235,11 @@
   });
 
   $('tolTable').addEventListener('input', schedule);
+  // When a field is left, show the value actually used (limits applied)
+  $('tolTable').addEventListener('change', () => {
+    readTolerances();
+    params.forEach(p => { $('tol_' + p.key).value = p.tol; });
+  });
   $('mcRun').addEventListener('click', () => {
     seed += 1;
     analyse();

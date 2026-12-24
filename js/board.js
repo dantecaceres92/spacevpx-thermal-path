@@ -21,6 +21,7 @@
   };
 
   const MOUNT_NAMES = { bga: 'BGA', pad: 'Exposed pad', leaded: 'Leaded' };
+  const LIMITS = { power: 200, vias: 100 };
 
   const DEFAULT_LAYOUT = [
     ['fpga', 'FPGA', 70, 50],
@@ -259,7 +260,8 @@
       extra = `
         <div class="bd-field">
           <label for="bdVias">Thermal vias under the pad</label>
-          <input id="bdVias" type="number" min="0" max="64" step="1" value="${c.vias}">
+          <input id="bdVias" type="number" min="0" max="${LIMITS.vias}" step="1" value="${c.vias}">
+          <span class="bd-error" id="bdViasError" aria-live="polite"></span>
         </div>
         <div class="bd-field">
           <label for="bdViaDist">Via distance from the pad edge (mm) · efficiency <output id="bdEta">${eta}</output>%</label>
@@ -295,22 +297,39 @@
       </div>
       <div class="bd-field">
         <label for="bdPower">Power (W)</label>
-        <input id="bdPower" type="number" min="0" max="40" step="0.1" value="${c.power}">
+        <input id="bdPower" type="number" min="0" max="${LIMITS.power}" step="0.1" value="${c.power}">
+        <span class="bd-error" id="bdPowerError" aria-live="polite"></span>
       </div>
       ${extra}`;
 
-    const numberInput = (id, key, min, max) => {
+    // Numeric fields: the value used is always the value shown. Out-of-range
+    // entries are flagged and, when the field is left, set back to the limit.
+    const numberInput = (id, key, max, unit) => {
       const el = $(id);
+      const err = $(id + 'Error');
       if (!el) return;
       el.addEventListener('input', () => {
         const v = parseFloat(el.value);
-        if (!Number.isFinite(v)) return;
-        c[key] = Math.min(max, Math.max(min, v));
+        if (!Number.isFinite(v) || v < 0) {
+          err.textContent = 'Enter a number of 0 or more';
+          return;
+        }
+        if (v > max) {
+          err.textContent = `Maximum ${max} ${unit}; using ${max} ${unit}`;
+          c[key] = max;
+        } else {
+          err.textContent = '';
+          c[key] = key === 'vias' ? Math.round(v) : v;
+        }
         changed();
       });
+      el.addEventListener('change', () => {
+        el.value = c[key];
+        err.textContent = '';
+      });
     };
-    numberInput('bdPower', 'power', 0, 40);
-    numberInput('bdVias', 'vias', 0, 64);
+    numberInput('bdPower', 'power', LIMITS.power, 'W');
+    numberInput('bdVias', 'vias', LIMITS.vias, 'vias');
 
     const dist = $('bdViaDist');
     if (dist) {
