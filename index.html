@@ -227,6 +227,14 @@
         <div class="board-add" role="group" aria-label="Layer shown">
           <button type="button" class="small" data-layer="pcb" aria-pressed="true">PCB</button>
           <button type="button" class="small" data-layer="frame" aria-pressed="false">Frame</button>
+          <button type="button" class="small" id="bestSpotBtn" aria-pressed="false">Best spot map</button>
+          <label class="board-copper">
+            Copper planes
+            <select id="boardCopper">
+              <option value="30">1 oz (k 30)</option>
+              <option value="60">2 oz (k 60)</option>
+            </select>
+          </label>
           <button type="button" class="small" id="boardReset">Reset layout</button>
         </div>
       </div>
@@ -267,6 +275,30 @@
             <button type="button" class="small" id="boardDownload">Download CSV</button>
           </div>
           <div class="board-details" id="boardDetails"></div>
+
+          <div class="advisor" id="advisor">
+            <div class="adv-head">
+              <h3>Suggest fixes</h3>
+              <button type="button" class="small" id="advRun">Analyse selected part</button>
+            </div>
+            <p class="adv-allow" id="advAllow"></p>
+            <p class="adv-status" id="advStatus" aria-live="polite">Select a part and press the button: each measure is solved with the model.</p>
+            <div class="adv-table-wrap">
+              <table class="adv-table" id="advTable" hidden>
+                <thead>
+                  <tr>
+                    <th>Measure</th>
+                    <th>Kind</th>
+                    <th>Part margin K</th>
+                    <th>Board worst K</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="advRows"></tbody>
+              </table>
+            </div>
+            <div class="adv-combo" id="advCombo" hidden></div>
+          </div>
         </div>
       </div>
     </section>
@@ -374,6 +406,7 @@
     <script src="js/uncertainty.js" defer></script>
     <script src="js/board-model.js" defer></script>
     <script src="js/board.js" defer></script>
+    <script src="js/board-advisor.js" defer></script>
     <script type="module" src="js/scene.js"></script>
   </body>
 </html>

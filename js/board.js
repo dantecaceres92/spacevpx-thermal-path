@@ -7,7 +7,7 @@
  */
 (() => {
   const TH = window.TH;
-  const { BOARD, NX, NY, STANDOFFS, solveBoard, viaEfficiency } = window.BoardModel;
+  const { BOARD, NX, NY, STANDOFFS, solveBoard, viaEfficiency, screwPosition } = window.BoardModel;
   const $ = id => document.getElementById(id);
   const f1 = x => x.toFixed(1);
 
@@ -37,6 +37,18 @@
   let solution = null;
   let layer = 'pcb';
   let dirty = true;
+  let options = { kxy: 30 };    // board-level settings (copper planes)
+
+  // Versions let the advisor know when its results are out of date:
+  // layoutVersion changes with anything, contextVersion with anything except
+  // moving the selected part.
+  let layoutVersion = 0;
+  let contextVersion = 0;
+  const changed = (contextToo = true) => {
+    dirty = true;
+    layoutVersion++;
+    if (contextToo) contextVersion++;
+  };
 
   function makeComponent(type, id, x, y) {
     return Object.assign({ type, id, x, y, solderLimit: 85 }, structuredClone(LIBRARY[type]));
@@ -45,8 +57,10 @@
   function resetLayout() {
     components = DEFAULT_LAYOUT.map(([type, id, x, y]) => makeComponent(type, id, x, y));
     selectedId = 'POL1';
+    options = { kxy: 30 };
+    $('boardCopper').value = '30';
     solution = null;
-    dirty = true;
+    changed();
     renderDetails();
   }
 
@@ -65,13 +79,13 @@
   }
 
   // ---------- Card-edge temperature from the box model ----------
-  function boardPower() {
-    return components.reduce((sum, c) => sum + c.power, 0);
+  function boardPower(list = components) {
+    return list.reduce((sum, c) => sum + c.power, 0);
   }
 
-  function edgeTemperature() {
+  function edgeTemperature(list = components) {
     const r = TH.r;
-    const q = boardPower();
+    const q = boardPower(list);
     const tGuide = r.p.trp + (q + r.p.qOthers) * r.R.wall;
     return tGuide + q * r.R.wedge;
   }
@@ -79,7 +93,7 @@
   // ---------- Solve ----------
   function solve() {
     if (!TH.r) return;
-    solution = solveBoard(components, edgeTemperature(), solution);
+    solution = solveBoard(components, edgeTemperature(), solution, options);
     dirty = false;
   }
 
@@ -139,15 +153,31 @@
     ctx.fillText(edgeText, view.w / 2, (EDGE - 4) / 2);
     ctx.fillText(edgeText, view.w / 2, view.h - (EDGE - 4) / 2);
 
-    // Standoffs
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    // Standoffs (extra screws filled)
     ctx.lineWidth = 1;
-    for (const [x, y] of STANDOFFS) {
+    const screws = STANDOFFS.map(p => [p, false]).concat(components.filter(c => c.screw).map(c => [screwPosition(c), true]));
+    for (const [[x, y], extra] of screws) {
       const [px, py] = toPx(x, y);
       ctx.beginPath();
-      ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.arc(px, py, extra ? 3.5 : 3, 0, Math.PI * 2);
+      ctx.strokeStyle = extra ? '#ffffff' : 'rgba(255,255,255,0.55)';
       ctx.stroke();
+      if (extra) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      }
     }
+
+    // Frame bosses (dashed outline around the part)
+    ctx.strokeStyle = 'rgba(92,200,255,0.9)';
+    ctx.setLineDash([3, 3]);
+    for (const c of components.filter(x => x.boss)) {
+      const [px, py] = toPx(c.x - c.w / 2 - 2, c.y - c.h / 2 - 2);
+      ctx.strokeRect(px, py, (c.w + 4) * view.scale, (c.h + 4) * view.scale);
+    }
+    ctx.setLineDash([]);
+
+    if (overlay) overlay(ctx, toPx, view);
 
     // Components
     const results = Object.fromEntries(solution.results.map(r => [r.id, r]));
@@ -245,6 +275,16 @@
       extra = `<p class="note">${c.leads} leads in parallel carry the heat to the board.</p>`;
     }
 
+    extra += `
+      <label class="bd-check">
+        <input id="bdBoss" type="checkbox" ${c.boss ? 'checked' : ''}>
+        Frame boss with a gap pad under it
+      </label>
+      <label class="bd-check">
+        <input id="bdScrew" type="checkbox" ${c.screw ? 'checked' : ''}>
+        Extra screw to the frame beside it
+      </label>`;
+
     box.innerHTML = `
       <div class="bd-head">
         <div>
@@ -266,7 +306,7 @@
         const v = parseFloat(el.value);
         if (!Number.isFinite(v)) return;
         c[key] = Math.min(max, Math.max(min, v));
-        dirty = true;
+        changed();
       });
     };
     numberInput('bdPower', 'power', 0, 40);
@@ -277,26 +317,34 @@
       dist.addEventListener('input', () => {
         c.viaDist = parseFloat(dist.value);
         $('bdEta').textContent = Math.round(viaEfficiency(c.viaDist) * 100);
-        dirty = true;
+        changed();
       });
     }
-    const gap = $('bdGap');
-    if (gap) gap.addEventListener('change', () => { c.gapPad = gap.checked; dirty = true; });
+    const toggle = (id, key) => {
+      const el = $(id);
+      if (el) el.addEventListener('change', () => { c[key] = el.checked; changed(); });
+    };
+    toggle('bdGap', 'gapPad');
+    toggle('bdBoss', 'boss');
+    toggle('bdScrew', 'screw');
 
     $('bdDelete').addEventListener('click', () => {
       components = components.filter(x => x.id !== c.id);
       selectedId = components.length ? components[0].id : null;
       solution = null;
-      dirty = true;
+      changed();
       renderDetails();
     });
   }
 
   function select(id) {
     selectedId = id;
+    contextVersion++;
+    layoutVersion++;
     renderDetails();
     draw();
     renderTable();
+    notify();
   }
 
   // ---------- Pointer interaction ----------
@@ -341,7 +389,7 @@
     clampPosition(drag.c);
     canvas.style.cursor = 'grabbing';
     showTip(drag.c, px, py);
-    dirty = true;
+    changed(false);
   });
 
   const endDrag = () => { drag = null; };
@@ -359,7 +407,7 @@
       c.x += moves[e.key][0];
       c.y += moves[e.key][1];
       clampPosition(c);
-      dirty = true;
+      changed(false);
       e.preventDefault();
     }
   });
@@ -392,7 +440,7 @@
       clampPosition(c);
       components.push(c);
       solution = null;
-      dirty = true;
+      changed();
       select(c.id);
     });
   });
@@ -457,12 +505,55 @@
       solve();
       draw();
       renderTable();
+      notify();
     }
     requestAnimationFrame(tick);
   }
 
   new ResizeObserver(() => { sizeCanvas(); draw(); }).observe(canvas.parentElement);
-  TH.listeners.push((r, stepChanged) => { if (!stepChanged) dirty = true; });
+  TH.listeners.push((r, stepChanged) => { if (!stepChanged) changed(); });
+
+  $('boardCopper').addEventListener('change', e => {
+    options.kxy = +e.target.value;
+    changed();
+  });
+
+  // ---------- API for the advisor ----------
+  let overlay = null;
+  const listeners = [];
+  function notify() { listeners.forEach(fn => fn()); }
+
+  const clone = list => list.map(c => structuredClone(c));
+
+  window.BoardDesigner = {
+    get components() { return components; },
+    get selected() { return components.find(c => c.id === selectedId) || null; },
+    get solution() { return solution; },
+    get options() { return options; },
+    get layoutVersion() { return layoutVersion; },
+    get contextVersion() { return contextVersion; },
+    clone,
+    // Solve a candidate layout without touching the board on screen
+    evaluate(list, opts = options, warm = null) {
+      return solveBoard(list, edgeTemperature(list), warm, opts);
+    },
+    // Replace the board with a candidate layout
+    apply(list, opts = options) {
+      components = clone(list);
+      options = Object.assign({}, opts);
+      $('boardCopper').value = String(options.kxy);
+      if (!components.some(c => c.id === selectedId)) selectedId = components[0] ? components[0].id : null;
+      solution = null;
+      changed();
+      renderDetails();
+    },
+    nextId,
+    clampPosition,
+    select,
+    redraw: () => draw(),
+    setOverlay(fn) { overlay = fn; draw(); },
+    onChange(fn) { listeners.push(fn); }
+  };
 
   sizeCanvas();
   resetLayout();

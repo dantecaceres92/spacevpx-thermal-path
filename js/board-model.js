@@ -32,7 +32,9 @@
     kSolder: 50,      // W/m·K
     tSolder: 0.0001,  // m, solder layer under an exposed pad
     rEdge: 0.6,       // K/W, PCB edge to frame rail, per card edge
-    gStandoff: 0.5    // W/K, each screwed standoff PCB <-> frame
+    gStandoff: 0.5,   // W/K, each screwed standoff PCB <-> frame
+    kBossPad: 3,      // W/m·K, gap pad between a frame boss and the back of the PCB
+    tBossPad: 0.0005  // m
   };
 
   // Standoff positions (mm)
@@ -67,6 +69,13 @@
 
   function cellIndex(ix, iy) { return iy * NX + ix; }
 
+  // An extra screw goes just beside the part, on the side with more room
+  function screwPosition(c) {
+    const side = c.x < BOARD.length / 2 ? 1 : -1;
+    const x = Math.min(BOARD.length - 2, Math.max(2, c.x + side * (c.w / 2 + 3)));
+    return [x, c.y];
+  }
+
   function footprintCells(c) {
     const cells = [];
     for (let iy = 0; iy < NY; iy++) {
@@ -87,10 +96,12 @@
 
   /**
    * components: [{ id, x, y, w, h, power, mount, ... }]
+   *   optional per part: boss (frame pedestal under it), screw (extra standoff beside it)
    * tEdge: card-edge temperature (°C)
    * warm: previous result to start from (optional)
+   * options: { kxy } board-level overrides (optional)
    */
-  function solveBoard(components, tEdge, warm) {
+  function solveBoard(components, tEdge, warm, options = {}) {
     const nC = components.length;
     const total = 2 * N + nC;          // PCB cells, frame cells, junctions
     const FR = N;                      // offset of frame cells
@@ -111,7 +122,8 @@
       rhs[a] += g * t;
     };
 
-    const gPcb = MAT.kxy * MAT.tPcb;           // square cells: k·t
+    const kxy = options.kxy || MAT.kxy;
+    const gPcb = kxy * MAT.tPcb;               // square cells: k·t
     const gFrame = MAT.kAl * MAT.tFrame;
     const gEdgePcb = 1 / (MAT.rEdge * NX + 1 / (2 * gPcb));
     const gEdgeFrame = 2 * gFrame;
@@ -134,8 +146,12 @@
       }
     }
 
-    for (const [x, y] of STANDOFFS) {
-      const i = cellIndex(Math.floor(x / BOARD.cell), Math.floor(y / BOARD.cell));
+    const screws = STANDOFFS.slice();
+    components.forEach(c => { if (c.screw) screws.push(screwPosition(c)); });
+    for (const [x, y] of screws) {
+      const ix = Math.min(NX - 1, Math.max(0, Math.floor(x / BOARD.cell)));
+      const iy = Math.min(NY - 1, Math.max(0, Math.floor(y / BOARD.cell)));
+      const i = cellIndex(ix, iy);
       link(i, FR + i, MAT.gStandoff);
     }
 
@@ -150,6 +166,14 @@
         const rPad = 0.0005 / (c.kPad * c.w * c.h * 1e-6);
         gFramePath = 1 / (c.rjc + rPad + 0.10) / cells.length;
         cells.forEach(i => link(j, FR + i, gFramePath));
+      }
+      // Frame boss: a pedestal of the frame under the part, with a gap pad against
+      // the back of the PCB over the footprint plus 2 mm all round
+      if (c.boss) {
+        const bossCells = footprintCells({ x: c.x, y: c.y, w: c.w + 4, h: c.h + 4 });
+        const area = (c.w + 4) * (c.h + 4) * 1e-6;
+        const gBoss = MAT.kBossPad * area / MAT.tBossPad / bossCells.length;
+        bossCells.forEach(i => link(i, FR + i, gBoss));
       }
       rhs[j] += c.power;
       return { j, cells, path, gBoard, gFramePath };
@@ -206,10 +230,13 @@
     let tMax = -Infinity;
     for (let i = 0; i < N; i++) tMax = Math.max(tMax, T[i]);
 
-    return { T, pcb: T.subarray(0, N), frame: T.subarray(N, 2 * N), results, iterations, tEdge, tMax };
+    let worstMargin = Infinity;
+    results.forEach(r => { worstMargin = Math.min(worstMargin, r.marginSolder, r.marginJunction); });
+
+    return { T, pcb: T.subarray(0, N), frame: T.subarray(N, 2 * N), results, iterations, tEdge, tMax, worstMargin };
   }
 
-  const api = { BOARD, NX, NY, MAT, STANDOFFS, solveBoard, viaEfficiency };
+  const api = { BOARD, NX, NY, MAT, STANDOFFS, solveBoard, viaEfficiency, screwPosition };
   root.BoardModel = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
